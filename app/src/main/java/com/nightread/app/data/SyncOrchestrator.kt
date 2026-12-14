@@ -57,17 +57,7 @@ class SyncOrchestrator(
     ): SyncRunStats {
         checkCancellation()
         val providerLabel = backend.displayName
-
-        val syncFolder = try {
-            backend.resolveSyncFolder(context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SyncErrorHandler.logError("SyncOrchestrator", e, false)
-            throw Exception("Не удалось получить путь папки синхронизации ($providerLabel): ${e.localizedMessage}", e)
-        }
-
-        Log.d(TAG, "Starting sync for $providerLabel in folder: $syncFolder")
+        progressTracker.startStage("Подготовка", 0, "Подключение к $providerLabel...")
 
         if (!backend.hasNetworkConnection(context)) {
             SyncErrorHandler.logError("SyncOrchestrator Network", Exception("No network connection for $providerLabel"), false)
@@ -89,6 +79,17 @@ class SyncOrchestrator(
             throw Exception(errMsg)
         }
 
+        val syncFolder = try {
+            backend.resolveSyncFolder(context)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncErrorHandler.logError("SyncOrchestrator", e, false)
+            throw Exception("Не удалось получить путь папки синхронизации ($providerLabel): ${e.localizedMessage}", e)
+        }
+
+        Log.d(TAG, "Starting sync for $providerLabel in folder: $syncFolder")
+
         val progressFolder = backend.normalizePath("$syncFolder/Progress")
         val cloudProgressMap = java.util.concurrent.ConcurrentHashMap<String, BookProgressPayload>()
         val progressAdapter = YandexDiskManager.moshi.adapter(BookProgressPayload::class.java)
@@ -96,12 +97,14 @@ class SyncOrchestrator(
 
         try {
             checkCancellation()
+            progressTracker.startStage("Подготовка", 0, "Проверка папок ($providerLabel)...")
             // Ensure sync and progress directories exist on the remote server
             backend.ensureDirectory(context, syncFolder)
             checkCancellation()
             backend.ensureDirectory(context, progressFolder)
             checkCancellation()
 
+            progressTracker.startStage("Синхронизация прогресса", 0, "Чтение прогресса ($providerLabel)...")
             val db = AppDatabase.getDatabase(context)
             val bookDao = db.bookDao()
 

@@ -235,20 +235,33 @@ object KaraDavManager {
         preferLanDirectUrl = null
     }
 
-    private fun getOrBuildClient(config: KaraDavConfig): OkHttpClient {
+    private fun getOrBuildClient(config: KaraDavConfig, isTransfer: Boolean = false): OkHttpClient {
         val signature = "${config.serverUrl}|${config.username}|${config.password.hashCode()}|${config.allowInsecureSsl}"
         val existing = cachedClient
-        if (existing != null && cachedClientSignature == signature) {
-            return existing
+        val baseClient = if (existing != null && cachedClientSignature == signature) {
+            existing
+        } else {
+            val created = buildOkHttpClient(config, boundNetwork = null)
+            cachedClientSignature = signature
+            cachedClient = created
+            created
         }
-
-        val client = buildOkHttpClient(config, boundNetwork = null)
-        cachedClientSignature = signature
-        cachedClient = client
-        return client
+        return if (isTransfer) {
+            baseClient.newBuilder()
+                .readTimeout(25, TimeUnit.SECONDS)
+                .writeTimeout(25, TimeUnit.SECONDS)
+                .callTimeout(5, TimeUnit.MINUTES)
+                .build()
+        } else {
+            baseClient
+        }
     }
 
-    private fun buildOkHttpClient(config: KaraDavConfig, boundNetwork: Network?): OkHttpClient {
+    private fun buildOkHttpClient(
+        config: KaraDavConfig,
+        boundNetwork: Network?,
+        isTransfer: Boolean = false
+    ): OkHttpClient {
         val hasCredentials = config.username.isNotEmpty() || config.password.isNotEmpty()
 
         val builder = OkHttpClient.Builder()
@@ -258,11 +271,19 @@ object KaraDavManager {
                 else ConnectionPool(4, 15, TimeUnit.SECONDS)
             )
             .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(if (isTransfer) 25L else 15L, TimeUnit.SECONDS)
+            .writeTimeout(if (isTransfer) 25L else 15L, TimeUnit.SECONDS)
+            .callTimeout(if (isTransfer) 300L else 15L, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
+            .eventListenerFactory(SyncCancellationManager.newOkHttpEventListenerFactory())
+            .addInterceptor { chain ->
+                if (SyncCancellationManager.isCancelled()) {
+                    throw IOException("Синхронизация отменена")
+                }
+                chain.proceed(chain.request())
+            }
 
         if (boundNetwork != null) {
             builder.socketFactory(boundNetwork.socketFactory)
@@ -389,6 +410,7 @@ object KaraDavManager {
     private suspend fun <T> executeDavCall(
         context: Context?,
         config: KaraDavConfig,
+        isTransfer: Boolean = false,
         block: suspend (client: OkHttpClient, forceClose: Boolean) -> T
     ): T {
         if (SyncCancellationManager.isCancelled()) {
@@ -405,7 +427,7 @@ object KaraDavManager {
             val lanNet = checker?.findLocalLanNetwork()
             if (lanNet != null) {
                 try {
-                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet)
+                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet, isTransfer = isTransfer)
                     return block(lanClient, true)
                 } catch (e: CancellationException) {
                     throw e
@@ -416,7 +438,7 @@ object KaraDavManager {
             }
         }
 
-        val defaultClient = getOrBuildClient(config)
+        val defaultClient = getOrBuildClient(config, isTransfer = isTransfer)
         val firstError: IOException = try {
             return block(defaultClient, false)
         } catch (e: CancellationException) {
@@ -433,7 +455,7 @@ object KaraDavManager {
             currentCoroutineContext().ensureActive()
             runCatching { defaultClient.connectionPool.evictAll() }
             try {
-                val freshClient = buildOkHttpClient(config, boundNetwork = null)
+                val freshClient = buildOkHttpClient(config, boundNetwork = null, isTransfer = isTransfer)
                 return block(freshClient, true)
             } catch (e: CancellationException) {
                 throw e
@@ -451,7 +473,7 @@ object KaraDavManager {
                 currentCoroutineContext().ensureActive()
                 try {
                     Log.d(TAG, "Attempting Wi-Fi/LAN direct bypass over active VPN for $serverHost")
-                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet)
+                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet, isTransfer = isTransfer)
                     val result = block(lanClient, true)
                     preferLanDirectUrl = config.serverUrl
                     return result
@@ -791,24 +813,17 @@ object KaraDavManager {
 
     private suspend fun directoryExists(context: Context?, config: KaraDavConfig, folderPath: String): Boolean {
         val url = buildUrl(config, folderPath, isCollection = true)
-        return try {
-            executeDavCall(context, config) { client, forceClose ->
-                val req = Request.Builder()
-                    .url(url)
-                    .method("PROPFIND", PROPFIND_BODY.toRequestBody("application/xml; charset=utf-8".toMediaType()))
-                    .header("Depth", "0")
-                    .withConnectionClose(forceClose)
-                    .build()
-                client.newCall(req).awaitCancellable().use { resp ->
-                    if (resp.code == 401) throw IOException("HTTP 401: Ошибка авторизации KaraDAV")
-                    resp.isSuccessful || resp.code == 207
-                }
+        return executeDavCall(context, config) { client, forceClose ->
+            val req = Request.Builder()
+                .url(url)
+                .method("PROPFIND", PROPFIND_BODY.toRequestBody("application/xml; charset=utf-8".toMediaType()))
+                .header("Depth", "0")
+                .withConnectionClose(forceClose)
+                .build()
+            client.newCall(req).awaitCancellable().use { resp ->
+                if (resp.code == 401) throw IOException("HTTP 401: Ошибка авторизации KaraDAV")
+                resp.isSuccessful || resp.code == 207
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            if (e.message?.contains("401") == true) throw e
-            false
         }
     }
 
@@ -819,7 +834,7 @@ object KaraDavManager {
         val url = buildUrl(config, cleanPath, isCollection = false)
 
         try {
-            executeDavCall(context, config) { client, forceClose ->
+            executeDavCall(context, config, isTransfer = true) { client, forceClose ->
                 val request = Request.Builder()
                     .url(url)
                     .get()
@@ -916,7 +931,7 @@ object KaraDavManager {
         }
 
         suspend fun putOnce(): Int {
-            return executeDavCall(context, config) { client, forceClose ->
+            return executeDavCall(context, config, isTransfer = true) { client, forceClose ->
                 val req = Request.Builder()
                     .url(url)
                     .put(requestBody)

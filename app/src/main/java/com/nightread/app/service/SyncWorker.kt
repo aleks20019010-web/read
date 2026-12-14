@@ -182,6 +182,7 @@ class SyncWorker(
                         progressTracker?.stop()
                         val tracker = SyncProgressTracker(context, backend.displayName)
                         progressTracker = tracker
+                        tracker.startStage("Подготовка", 0, "Подключение к ${backend.displayName}...")
 
                         val orch = SyncOrchestrator(
                             context = context,
@@ -292,6 +293,14 @@ class SyncWorker(
                 } catch (e: Throwable) {
                     SyncErrorHandler.logError("SyncWorker", e, false)
                     val errMsg = SyncErrorHandler.getUserFriendlyMessage(e)
+                    val tracker = progressTracker
+                    if (tracker != null) {
+                        tracker.showFinalNotification("Ошибка синхронизации", errMsg, false)
+                    } else {
+                        runCatching {
+                            (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)?.cancel(2002)
+                        }
+                    }
                     stateRepo.updateState(false, "ERROR", 0, errMsg)
                     YandexSyncState.update {
                         it.copy(
@@ -313,6 +322,9 @@ class SyncWorker(
             }
         } catch (e: CancellationException) {
             Log.d(TAG, "SyncWorker cancelled before completion", e)
+            runCatching {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager)?.cancel(2002)
+            }
             stateRepo.updateState(false, "CANCELLED", 0)
             YandexSyncState.update {
                 it.copy(
