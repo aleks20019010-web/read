@@ -107,6 +107,18 @@ object KaraDavManager {
     private var cachedClient: OkHttpClient? = null
 
     @Volatile
+    private var cachedTransferClient: OkHttpClient? = null
+
+    @Volatile
+    private var cachedLanNetwork: Network? = null
+
+    @Volatile
+    private var cachedLanClient: OkHttpClient? = null
+
+    @Volatile
+    private var cachedLanTransferClient: OkHttpClient? = null
+
+    @Volatile
     private var cachedDigestChallenge: DigestChallenge? = null
 
     private val digestNonceCounter = AtomicInteger(0)
@@ -228,33 +240,78 @@ object KaraDavManager {
 
     private fun invalidateClientCache() {
         cachedClient?.let { runCatching { it.connectionPool.evictAll() } }
+        cachedLanClient?.let { runCatching { it.connectionPool.evictAll() } }
         cachedClientSignature = null
         cachedClient = null
+        cachedTransferClient = null
+        cachedLanNetwork = null
+        cachedLanClient = null
+        cachedLanTransferClient = null
         cachedDigestChallenge = null
         digestNonceCounter.set(0)
         preferLanDirectUrl = null
     }
 
+    private fun clientSignature(config: KaraDavConfig): String =
+        "${config.serverUrl}|${config.username}|${config.password.hashCode()}|${config.allowInsecureSsl}"
+
     private fun getOrBuildClient(config: KaraDavConfig, isTransfer: Boolean = false): OkHttpClient {
-        val signature = "${config.serverUrl}|${config.username}|${config.password.hashCode()}|${config.allowInsecureSsl}"
+        val signature = clientSignature(config)
         val existing = cachedClient
         val baseClient = if (existing != null && cachedClientSignature == signature) {
             existing
         } else {
+            invalidateClientCache()
             val created = buildOkHttpClient(config, boundNetwork = null)
             cachedClientSignature = signature
             cachedClient = created
             created
         }
-        return if (isTransfer) {
-            baseClient.newBuilder()
-                .readTimeout(25, TimeUnit.SECONDS)
-                .writeTimeout(25, TimeUnit.SECONDS)
-                .callTimeout(5, TimeUnit.MINUTES)
-                .build()
+        if (!isTransfer) return baseClient
+        return cachedTransferClient ?: baseClient.newBuilder()
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.MINUTES)
+            .build()
+            .also { cachedTransferClient = it }
+    }
+
+    private fun getOrBuildLanClient(
+        config: KaraDavConfig,
+        lanNet: Network,
+        isTransfer: Boolean = false
+    ): OkHttpClient {
+        val baseClient = getOrBuildClient(config, isTransfer = false)
+        val existingLan = cachedLanClient
+        val lanBase = if (existingLan != null && cachedLanNetwork == lanNet) {
+            existingLan
         } else {
-            baseClient
+            existingLan?.let { runCatching { it.connectionPool.evictAll() } }
+            val created = baseClient.newBuilder()
+                .connectionPool(ConnectionPool(2, 10, TimeUnit.SECONDS))
+                .socketFactory(lanNet.socketFactory)
+                .dns(object : Dns {
+                    override fun lookup(hostname: String): List<java.net.InetAddress> {
+                        return try {
+                            lanNet.getAllByName(hostname).toList()
+                        } catch (_: Exception) {
+                            Dns.SYSTEM.lookup(hostname)
+                        }
+                    }
+                })
+                .build()
+            cachedLanNetwork = lanNet
+            cachedLanClient = created
+            cachedLanTransferClient = null
+            created
         }
+        if (!isTransfer) return lanBase
+        return cachedLanTransferClient ?: lanBase.newBuilder()
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.MINUTES)
+            .build()
+            .also { cachedLanTransferClient = it }
     }
 
     private fun buildOkHttpClient(
@@ -427,7 +484,7 @@ object KaraDavManager {
             val lanNet = checker?.findLocalLanNetwork()
             if (lanNet != null) {
                 try {
-                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet, isTransfer = isTransfer)
+                    val lanClient = getOrBuildLanClient(config, lanNet, isTransfer = isTransfer)
                     return block(lanClient, true)
                 } catch (e: CancellationException) {
                     throw e
@@ -455,7 +512,9 @@ object KaraDavManager {
             currentCoroutineContext().ensureActive()
             runCatching { defaultClient.connectionPool.evictAll() }
             try {
-                val freshClient = buildOkHttpClient(config, boundNetwork = null, isTransfer = isTransfer)
+                val freshClient = defaultClient.newBuilder()
+                    .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+                    .build()
                 return block(freshClient, true)
             } catch (e: CancellationException) {
                 throw e
@@ -473,7 +532,7 @@ object KaraDavManager {
                 currentCoroutineContext().ensureActive()
                 try {
                     Log.d(TAG, "Attempting Wi-Fi/LAN direct bypass over active VPN for $serverHost")
-                    val lanClient = buildOkHttpClient(config, boundNetwork = lanNet, isTransfer = isTransfer)
+                    val lanClient = getOrBuildLanClient(config, lanNet, isTransfer = isTransfer)
                     val result = block(lanClient, true)
                     preferLanDirectUrl = config.serverUrl
                     return result
@@ -735,13 +794,18 @@ object KaraDavManager {
         return listResources(context, folderPath).filter { it.type == "file" }
     }
 
-    suspend fun listFolders(context: Context, folderPath: String = "/"): List<ResourceItem> {
+    suspend fun listFolders(
+        context: Context,
+        folderPath: String = "/",
+        throwOnError: Boolean = false
+    ): List<ResourceItem> {
         return try {
             listResources(context, folderPath).filter { it.type == "dir" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error listing folders for $folderPath", e)
+            if (throwOnError) throw e
             emptyList()
         }
     }
@@ -777,7 +841,9 @@ object KaraDavManager {
 
     suspend fun ensureDirectory(context: Context, folderPath: String): Boolean = withContext(Dispatchers.IO) {
         val config = getConfig(context)
-        if (!config.isConfigured) return@withContext false
+        if (!config.isConfigured) {
+            throw IOException("KaraDAV не настроен: укажите адрес сервера")
+        }
         val cleanPath = normalizePath(folderPath)
         if (cleanPath == "/") return@withContext true
 
@@ -791,7 +857,7 @@ object KaraDavManager {
             current += "/$segment"
             if (directoryExists(context, config, current)) continue
             val url = buildUrl(config, current, isCollection = true)
-            val created = executeDavCall(context, config) { client, forceClose ->
+            executeDavCall(context, config) { client, forceClose ->
                 val mkcolReq = Request.Builder()
                     .url(url)
                     .method("MKCOL", ByteArray(0).toRequestBody(null))
@@ -801,12 +867,11 @@ object KaraDavManager {
                     val ok = resp.code in listOf(200, 201, 204, 301, 302, 405)
                     if (!ok) {
                         if (resp.code == 401) throw IOException("HTTP 401: Ошибка авторизации KaraDAV")
-                        Log.w(TAG, "MKCOL $current returned HTTP ${resp.code}")
+                        throw IOException("Не удалось создать папку $current на KaraDAV (HTTP ${resp.code})")
                     }
-                    ok
+                    true
                 }
             }
-            if (!created) return@withContext false
         }
         true
     }
@@ -829,7 +894,9 @@ object KaraDavManager {
 
     suspend fun downloadFile(context: Context, remotePath: String, destinationFile: File): Boolean = withContext(Dispatchers.IO) {
         val config = getConfig(context)
-        if (!config.isConfigured) return@withContext false
+        if (!config.isConfigured) {
+            throw IOException("KaraDAV не настроен: укажите адрес сервера")
+        }
         val cleanPath = normalizePath(remotePath)
         val url = buildUrl(config, cleanPath, isCollection = false)
 
@@ -842,10 +909,10 @@ object KaraDavManager {
                     .build()
                 client.newCall(request).awaitCancellable().use { resp ->
                     if (!resp.isSuccessful) {
-                        Log.e(TAG, "Download failed ($cleanPath): HTTP ${resp.code}")
-                        return@executeDavCall false
+                        if (resp.code == 401) throw IOException("HTTP 401: Неверный логин или пароль KaraDAV")
+                        throw IOException("Ошибка скачивания $cleanPath: HTTP ${resp.code}")
                     }
-                    val body = resp.body ?: return@executeDavCall false
+                    val body = resp.body ?: throw IOException("Пустой ответ сервера при скачивании $cleanPath")
                     destinationFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
                     destinationFile.outputStream().use { out ->
                         body.byteStream().use { input ->
@@ -868,8 +935,9 @@ object KaraDavManager {
             runCatching { if (destinationFile.exists()) destinationFile.delete() }
             throw e
         } catch (e: Exception) {
+            runCatching { if (destinationFile.exists()) destinationFile.delete() }
             Log.e(TAG, "Download error ($cleanPath)", e)
-            false
+            throw e
         }
     }
 
@@ -888,6 +956,7 @@ object KaraDavManager {
                     .build()
                 client.newCall(request).awaitCancellable().use { resp ->
                     if (resp.code == 404) return@executeDavCall null
+                    if (resp.code == 401) throw IOException("HTTP 401: Неверный логин или пароль KaraDAV")
                     if (!resp.isSuccessful) {
                         Log.w(TAG, "downloadText ($cleanPath) HTTP ${resp.code}")
                         return@executeDavCall null
@@ -910,7 +979,12 @@ object KaraDavManager {
         onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null
     ): Boolean = withContext(Dispatchers.IO) {
         val config = getConfig(context)
-        if (!config.isConfigured || !localFile.exists()) return@withContext false
+        if (!config.isConfigured) {
+            throw IOException("KaraDAV не настроен: укажите адрес сервера")
+        }
+        if (!localFile.exists()) {
+            throw IOException("Локальный файл не найден: ${localFile.name}")
+        }
         val cleanPath = normalizePath(remotePath)
         val url = buildUrl(config, cleanPath, isCollection = false)
 
@@ -921,6 +995,9 @@ object KaraDavManager {
             val threshold = 50L * 1024L
             ProgressRequestBody(baseBody) { bytesWritten, total ->
                 val effectiveTotal = if (total > 0) total else totalSize
+                if (bytesWritten < lastUpdateBytes) {
+                    lastUpdateBytes = 0L
+                }
                 if (bytesWritten - lastUpdateBytes >= threshold || bytesWritten >= effectiveTotal) {
                     lastUpdateBytes = bytesWritten
                     onProgress(bytesWritten, effectiveTotal)
@@ -953,15 +1030,17 @@ object KaraDavManager {
             }
             if (code in 200..299) {
                 true
+            } else if (code == 401) {
+                throw IOException("HTTP 401: Неверный логин или пароль KaraDAV")
             } else {
                 Log.e(TAG, "Upload failed ($cleanPath): HTTP $code")
-                false
+                throw IOException("Ошибка загрузки $cleanPath: HTTP $code")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Upload error ($cleanPath)", e)
-            false
+            throw e
         }
     }
 
@@ -1086,6 +1165,10 @@ object KaraDavManager {
                     when (localName) {
                         "response" -> {
                             inResponse = true
+                            inPropstat = false
+                            inProp = false
+                            inResourceType = false
+                            propstatStatus = ""
                             href = ""
                             displayName = ""
                             contentLength = null
@@ -1154,7 +1237,8 @@ object KaraDavManager {
                                 val isSelf = normalizedQueryFolder != null && logicalPath == normalizedQueryFolder
                                 if (!isSelf && logicalPath != "/") {
                                     val fallbackName = logicalPath.substringAfterLast('/').ifEmpty { "root" }
-                                    val finalName = displayName.ifBlank { fallbackName }
+                                    val cleanDisplayName = displayName.trimEnd('/').substringAfterLast('/').trim()
+                                    val finalName = cleanDisplayName.ifBlank { fallbackName }
                                     val modString = lastModified.ifBlank { etag }
                                     result.add(
                                         ResourceItem(
@@ -1168,6 +1252,9 @@ object KaraDavManager {
                                 }
                             }
                             inResponse = false
+                            inPropstat = false
+                            inProp = false
+                            inResourceType = false
                         }
                     }
                 }

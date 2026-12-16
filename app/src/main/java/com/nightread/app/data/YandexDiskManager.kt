@@ -29,18 +29,23 @@ import java.util.concurrent.TimeUnit
 object YandexDiskManager {
 
 
-    suspend fun getFolders(context: Context, path: String = "/"): List<ResourceItem> {
+    suspend fun getFolders(
+        context: Context,
+        path: String = "/",
+        throwOnError: Boolean = false
+    ): List<ResourceItem> {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val token = getToken(context) ?: return@withContext emptyList()
+            val token = getToken(context)
+                ?: if (throwOnError) throw IllegalStateException("Требуется авторизация Яндекс Диска") else return@withContext emptyList()
             val authHeader = "OAuth $token"
             val cleanPath = normalizePath(path)
             Log.d(TAG, "getFolders: Requesting path='$cleanPath'. Prefix 'disk:' removed.")
-            
+
             val maskedToken = if (token.length > 8) "${token.take(4)}...${token.takeLast(4)}" else "***"
             Log.d(TAG, "getFolders Auth Header: 'OAuth $maskedToken' (Length: ${token.length})")
 
             try {
-                val response = api.getResource(authHeader, cleanPath, limit = 500)
+                val response = metadataApi.getResource(authHeader, cleanPath, limit = 500)
                 Log.d(TAG, "getFolders API Response: Code 200 (Success) for path='$cleanPath'")
                 response.embedded?.items?.filter { it.type == "dir" } ?: emptyList()
             } catch (e: CancellationException) {
@@ -53,9 +58,11 @@ object YandexDiskManager {
                     Log.e(TAG, "Token expired/invalid. Clearing token.")
                     clearToken(context)
                 }
+                if (throwOnError) throw e
                 emptyList()
             } catch (e: Exception) {
                 Log.e(TAG, "getFolders Connection/Parsing Error: ${e.message}", e)
+                if (throwOnError) throw e
                 emptyList()
             }
         }
@@ -237,18 +244,21 @@ object YandexDiskManager {
      * Creates folders on Yandex Disk if they don't already exist
      */
     private suspend fun initDirectories(authHeader: String, syncFolder: String) {
-        val progressFolder = "$syncFolder/Progress"
-        val paths = listOf(syncFolder, progressFolder)
-        for (path in paths) {
+        val cleanSyncFolder = normalizePath(syncFolder)
+        val progressFolder = normalizePath("$cleanSyncFolder/Progress")
+        val segments = progressFolder.split('/').filter { it.isNotEmpty() }
+        var current = ""
+        for (segment in segments) {
             currentCoroutineContext().ensureActive()
             if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
+            current += "/$segment"
             try {
-                metadataApi.createDirectory(authHeader, path)
-                Log.d(TAG, "Directory created or verified: $path")
+                val resp = metadataApi.createDirectory(authHeader, current)
+                Log.d(TAG, "Directory create status=${resp.code()}: $current")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.d(TAG, "Directory already exists or could not be created: $path. Error: ${e.message}")
+                Log.d(TAG, "Directory already exists or could not be created: $current. Error: ${e.message}")
             }
         }
     }
@@ -259,7 +269,7 @@ object YandexDiskManager {
 
         val cleanPath = normalizePath(path)
         Log.d(TAG, "resolveCaseInsensitivePath: input='$path' -> cleanPath='$cleanPath'")
-        val existsStatus = checkPathExists(authHeader, cleanPath)
+        val existsStatus = checkPathExists(context, authHeader, cleanPath)
         if (existsStatus == PathCheckStatus.EXISTS) {
             Log.d(TAG, "resolveCaseInsensitivePath: Path '$cleanPath' exists as-is.")
             return cleanPath
@@ -300,7 +310,7 @@ object YandexDiskManager {
                 Log.e(TAG, "resolveCaseInsensitivePath API Error: Code ${e.code()}, Body: ${e.response()?.errorBody()?.string()}")
                 if (e.code() == 401) {
                     clearToken(context)
-                    return cleanPath
+                    throw e
                 }
                 currentPath = if (currentPath == "/") "/$part" else "$currentPath/$part"
             } catch (e: Exception) {
@@ -315,7 +325,7 @@ object YandexDiskManager {
 
     private enum class PathCheckStatus { EXISTS, NOT_FOUND, ERROR }
 
-    private suspend fun checkPathExists(authHeader: String, path: String): PathCheckStatus {
+    private suspend fun checkPathExists(context: Context, authHeader: String, path: String): PathCheckStatus {
         val cleanPath = normalizePath(path)
         return try {
             Log.d(TAG, "checkPathExists: Checking cleanPath='$cleanPath'")
@@ -326,6 +336,10 @@ object YandexDiskManager {
             throw e
         } catch (e: retrofit2.HttpException) {
             Log.d(TAG, "checkPathExists: Path '$cleanPath' HTTP ${e.code()}")
+            if (e.code() == 401) {
+                clearToken(context)
+                throw e
+            }
             if (e.code() == 404) PathCheckStatus.NOT_FOUND else PathCheckStatus.ERROR
         } catch (e: Exception) {
             Log.d(TAG, "checkPathExists: Path '$cleanPath' failed: ${e.message}")
@@ -558,7 +572,10 @@ object YandexDiskManager {
             
             val progressBody = ProgressRequestBody(baseBody) { bytesWritten, total ->
                 val currentTotal = if (total > 0) total else totalSize
-                if (bytesWritten - lastUpdateBytes >= updateThreshold || bytesWritten == currentTotal) {
+                if (bytesWritten < lastUpdateBytes) {
+                    lastUpdateBytes = 0L
+                }
+                if (bytesWritten - lastUpdateBytes >= updateThreshold || bytesWritten >= currentTotal) {
                     lastUpdateBytes = bytesWritten
                     YandexSyncState.update {
                         it.copy(
