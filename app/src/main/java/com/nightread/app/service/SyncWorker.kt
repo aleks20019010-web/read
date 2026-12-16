@@ -153,6 +153,7 @@ class SyncWorker(
 
             return withContext(Dispatchers.IO) {
                 var progressTracker: SyncProgressTracker? = null
+                var terminalUiFinalized = false
                 try {
                     SyncSettingsManager.setSyncing(context, true)
 
@@ -174,7 +175,6 @@ class SyncWorker(
                     val succeededProviders = mutableListOf<String>()
                     val failedErrors = mutableListOf<String>()
                     var lastFailure: Throwable? = null
-                    var terminalUiFinalized = false
 
                     for (backend in reachableBackends) {
                         if (SyncCancellationManager.isCancelled()) {
@@ -276,6 +276,7 @@ class SyncWorker(
                                     providerTitle = combinedTitle
                                 )
                             }
+                            terminalUiFinalized = true
                             return@withContext Result.failure()
                         } else {
                             val finishMsg = "Синхронизация завершена! Загружено: $totalUploaded, скачано: $totalDownloaded"
@@ -293,6 +294,7 @@ class SyncWorker(
                                     providerTitle = combinedTitle
                                 )
                             }
+                            terminalUiFinalized = true
                         }
                     }
 
