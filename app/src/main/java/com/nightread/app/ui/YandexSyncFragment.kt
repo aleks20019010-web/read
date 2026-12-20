@@ -100,6 +100,7 @@ class YandexSyncFragment : Fragment() {
     private lateinit var txtSyncFolder: TextView
     private lateinit var btnSelectFolder: Button
     private lateinit var switchProgressAndNotesOnly: SwitchCompat
+    private lateinit var switchAutoProgressPush: SwitchCompat
     private lateinit var btnSyncNow: Button
     private lateinit var btnSyncBoth: Button
 
@@ -203,6 +204,7 @@ class YandexSyncFragment : Fragment() {
         cardSync = view.findViewById(R.id.cardSync)
         txtSyncParamsDesc = view.findViewById(R.id.txtSyncParamsDesc)
         switchProgressAndNotesOnly = view.findViewById(R.id.switchProgressAndNotesOnly)
+        switchAutoProgressPush = view.findViewById(R.id.switchAutoProgressPush)
         btnSyncNow = view.findViewById(R.id.btnSyncNow)
         btnSyncBoth = view.findViewById(R.id.btnSyncBoth)
         txtSyncFolder = view.findViewById(R.id.txtSyncFolder)
@@ -242,6 +244,11 @@ class YandexSyncFragment : Fragment() {
         switchProgressAndNotesOnly.isChecked = SyncSettingsManager.isSyncProgressAndNotesOnly(requireContext())
         switchProgressAndNotesOnly.setOnCheckedChangeListener { _, isChecked ->
             SyncSettingsManager.setSyncProgressAndNotesOnly(requireContext(), isChecked)
+        }
+
+        switchAutoProgressPush.isChecked = SyncSettingsManager.isAutoProgressPushEnabled(requireContext())
+        switchAutoProgressPush.setOnCheckedChangeListener { _, isChecked ->
+            SyncSettingsManager.setAutoProgressPushEnabled(requireContext(), isChecked)
         }
 
         btnMenu.setOnClickListener {
@@ -991,6 +998,7 @@ class YandexSyncFragment : Fragment() {
                     btnProviderYandex.isEnabled = false
                     btnProviderKaraDav.isEnabled = false
                     switchProgressAndNotesOnly.isEnabled = false
+                    switchAutoProgressPush.isEnabled = false
 
                     txtSyncStatus.text = state.statusText
 
@@ -1072,6 +1080,7 @@ class YandexSyncFragment : Fragment() {
                     btnProviderYandex.isEnabled = true
                     btnProviderKaraDav.isEnabled = true
                     switchProgressAndNotesOnly.isEnabled = true
+                    switchAutoProgressPush.isEnabled = true
                     layoutSyncProgress.visibility = View.GONE
                     updateUi()
                 }

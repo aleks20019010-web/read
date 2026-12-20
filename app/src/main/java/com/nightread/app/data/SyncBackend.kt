@@ -369,17 +369,18 @@ object CloudProgressSyncHelper {
     suspend fun pushProgressToConfiguredBackends(
         context: Context,
         sha1: String,
-        progressChar: Int
-    ) = withContext(Dispatchers.IO) {
+        progressChar: Int,
+        respectGlobalCancel: Boolean = true
+    ): Boolean = withContext(Dispatchers.IO) {
         val backends = SyncBackendFactory.getConfiguredBackends(context)
-        if (backends.isEmpty()) return@withContext
+        if (backends.isEmpty()) return@withContext false
 
         val database = AppDatabase.getDatabase(context)
-        val book = database.bookDao().getBookBySha1(sha1) ?: return@withContext
+        val book = database.bookDao().getBookBySha1(sha1) ?: return@withContext false
         val effectiveChar = maxOf(progressChar, book.currentProgressChar)
         if (effectiveChar <= 0 && book.currentPageIndex <= 0) {
             Log.d(TAG, "Skipping progress push for unstarted book $sha1")
-            return@withContext
+            return@withContext false
         }
 
         val fileName = book.filePath?.let { File(it).name } ?: "${book.title}.fb2"
@@ -393,7 +394,9 @@ object CloudProgressSyncHelper {
 
         for (backend in backends) {
             currentCoroutineContext().ensureActive()
-            if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
+            if (respectGlobalCancel && SyncCancellationManager.isCancelled()) {
+                throw CancellationException("Синхронизация отменена")
+            }
             if (!backend.hasNetworkConnection(context)) {
                 Log.d(TAG, "Skipping progress push to ${backend.displayName}: no network")
                 continue
@@ -423,6 +426,7 @@ object CloudProgressSyncHelper {
         if (!anySucceeded && lastError != null) {
             throw lastError
         }
+        anySucceeded
     }
 
     suspend fun downloadProgressFromBackend(

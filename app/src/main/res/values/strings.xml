@@ -130,6 +130,8 @@
     <string name="sync_provider_karadav">KaraDAV</string>
     <string name="sync_progress_only_title">Только прогресс чтения и заметки</string>
     <string name="sync_progress_only_desc">Синхронизировать позицию чтения и заметки без загрузки и выгрузки файлов книг (рекомендуется по умолчанию)</string>
+    <string name="sync_auto_push_title">Автоотправка прогресса</string>
+    <string name="sync_auto_push_desc">Тихая отправка позиции чтения при сворачивании приложения или закрытии книги (только при наличии сети)</string>
     <string name="sync_status_label">Статус:</string>
     <string name="sync_status_connected">Подключено</string>
     <string name="sync_status_not_authorized">Не авторизован</string>
