@@ -241,9 +241,9 @@ object BookRecommendationEngine {
 
             var seriesScore = 0f
             if (candSeries != null && profile.seriesWeights.containsKey(candSeries)) {
-                val baseSeries = 1.6f
+                val baseSeries = 2.8f
                 val maxIdx = profile.maxFinishedSeriesIndex[candSeries]
-                val nextVolumeBoost = if (maxIdx != null && candidate.seriesIndex == maxIdx + 1) 0.55f else 0f
+                val nextVolumeBoost = if (maxIdx != null && candidate.seriesIndex == maxIdx + 1) 2.2f else 0.8f
                 seriesScore = baseSeries + nextVolumeBoost
             }
 
@@ -690,23 +690,23 @@ object BookRecommendationEngine {
         sortedCandidates: List<ScoredCandidate>,
         limit: Int
     ): List<BookEntity> {
-        if (sortedCandidates.size <= limit) {
+        val targetLimit = min(TARGET_MAX_RECOMMENDED, limit)
+        if (sortedCandidates.size <= targetLimit) {
             return sortedCandidates.map { it.book }
         }
 
-        val picked = ArrayList<BookEntity>(limit)
-        val pickedSha1 = HashSet<String>(limit)
+        val picked = ArrayList<BookEntity>(targetLimit)
+        val pickedSha1 = HashSet<String>(targetLimit)
         val authorCounts = HashMap<String, Int>()
         val seriesCounts = HashMap<String, Int>()
         val deferred = ArrayList<ScoredCandidate>()
 
-        val maxPerAuthorPass1 = if (limit >= TARGET_MIN_RECOMMENDED) 3 else 2
-        val maxPerSeriesPass1 = 2
-
+        // Pass 1: Strict author diversity (max 2 per author in top 15, max 3 in total top 30)
         for (item in sortedCandidates) {
-            if (picked.size >= limit) break
-            val authorExceeded = item.normalizedAuthors.any { (authorCounts[it] ?: 0) >= maxPerAuthorPass1 }
-            val seriesExceeded = item.normalizedSeries != null && (seriesCounts[item.normalizedSeries] ?: 0) >= maxPerSeriesPass1
+            if (picked.size >= targetLimit) break
+            val currentMaxPerAuthor = if (picked.size < 15) 2 else 3
+            val authorExceeded = item.normalizedAuthors.any { (authorCounts[it] ?: 0) >= currentMaxPerAuthor }
+            val seriesExceeded = item.normalizedSeries != null && (seriesCounts[item.normalizedSeries] ?: 0) >= 2
 
             if (!authorExceeded && !seriesExceeded) {
                 picked.add(item.book)
@@ -718,16 +718,29 @@ object BookRecommendationEngine {
             }
         }
 
-        if (picked.size < limit) {
+        // Pass 2: Fill remaining slots from deferred if needed (relaxed author constraint max 4)
+        if (picked.size < targetLimit) {
             for (item in deferred) {
-                if (picked.size >= limit) break
+                if (picked.size >= targetLimit) break
+                val authorExceeded = item.normalizedAuthors.any { (authorCounts[it] ?: 0) >= 4 }
+                if (!authorExceeded && pickedSha1.add(item.book.sha1)) {
+                    picked.add(item.book)
+                    item.normalizedAuthors.forEach { a -> authorCounts[a] = (authorCounts[a] ?: 0) + 1 }
+                }
+            }
+        }
+
+        // Pass 3: Ultimate fallback to ensure exactly targetLimit (e.g. 30) if pool is large enough
+        if (picked.size < targetLimit) {
+            for (item in sortedCandidates) {
+                if (picked.size >= targetLimit) break
                 if (pickedSha1.add(item.book.sha1)) {
                     picked.add(item.book)
                 }
             }
         }
 
-        return picked
+        return picked.take(targetLimit)
     }
 
     private fun normalizeBookIdentity(book: BookEntity): String {
