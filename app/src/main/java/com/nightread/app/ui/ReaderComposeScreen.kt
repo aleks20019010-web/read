@@ -328,6 +328,17 @@ fun ReaderComposeScreen(
     var pendingTargetOffset by remember { mutableStateOf<Int?>(null) }
     var showTocSheet by remember { mutableStateOf(false) }
 
+    var gestureIndicatorText by remember { mutableStateOf<String?>(null) }
+    var gestureIndicatorIcon by remember { mutableStateOf<ImageVector?>(null) }
+    var showGestureIndicatorTime by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(showGestureIndicatorTime) {
+        if (showGestureIndicatorTime > 0L) {
+            delay(1500L)
+            gestureIndicatorText = null
+        }
+    }
+
     val ttsManager = remember(context) {
         ReaderTtsManager(
             context = context,
@@ -412,17 +423,6 @@ fun ReaderComposeScreen(
         SettingsManager.getAmberFilterIntensity(context)
     }
     var currentWarmth by remember { mutableIntStateOf(initialWarmth) }
-
-    var gestureIndicatorText by remember { mutableStateOf<String?>(null) }
-    var gestureIndicatorIcon by remember { mutableStateOf<ImageVector?>(null) }
-    var showGestureIndicatorTime by remember { mutableLongStateOf(0L) }
-
-    LaunchedEffect(showGestureIndicatorTime) {
-        if (showGestureIndicatorTime > 0L) {
-            delay(1500L)
-            gestureIndicatorText = null
-        }
-    }
 
     LaunchedEffect(currentBrightness) {
         (context as? Activity)?.let {
