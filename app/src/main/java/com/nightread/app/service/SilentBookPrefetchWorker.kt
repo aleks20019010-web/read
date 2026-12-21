@@ -445,7 +445,7 @@ class SilentBookPrefetchWorker(
                     12, TimeUnit.HOURS
                 )
                     .setConstraints(constraints)
-                    .setBackoffPolicy(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
                     .setInputData(workDataOf(KEY_SERIES_ONLY to false))
                     .build()
 

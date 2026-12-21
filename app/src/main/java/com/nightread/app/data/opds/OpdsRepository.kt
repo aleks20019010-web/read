@@ -155,7 +155,7 @@ object OpdsRepository {
 
             val resolvedTitle = parsedBook.title.takeIf { it.isNotBlank() && !it.startsWith("opds_") }
                 ?: entry.title
-            val resolvedAuthor = parsedBook.author.takeIf { it.isNotBlank() && it != "Неизвестный автор" }
+            val resolvedAuthor = parsedBook.author?.takeIf { it.isNotBlank() && it != "Неизвестный автор" }
                 ?: entry.authors.ifBlank { parsedBook.author }
 
             val candidateBook = parsedBook.copy(
