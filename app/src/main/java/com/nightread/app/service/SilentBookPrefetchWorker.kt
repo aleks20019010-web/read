@@ -19,6 +19,7 @@ import com.nightread.app.data.BookEntity
 import com.nightread.app.data.BookRecommendationEngine
 import com.nightread.app.data.KaraDavSyncBackend
 import com.nightread.app.data.RecommendationSignalStore
+import com.nightread.app.data.SeriesTrackingStore
 import com.nightread.app.data.SyncBackend
 import com.nightread.app.data.YandexSyncBackend
 import com.nightread.app.data.opds.OpdsAcquisition
