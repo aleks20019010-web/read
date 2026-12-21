@@ -771,6 +771,22 @@ class SettingsBottomSheet : DialogFragment() {
             }
         }
 
+        val switchFootnotePopup = view.findViewById<SwitchCompat>(R.id.switchFootnotePopup)
+        switchFootnotePopup?.isChecked = SettingsManager.isFootnotePopupEnabled(context)
+        switchFootnotePopup?.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked != SettingsManager.isFootnotePopupEnabled(context)) {
+                SettingsManager.setFootnotePopupEnabled(context, isChecked)
+            }
+        }
+
+        val switchImageZoom = view.findViewById<SwitchCompat>(R.id.switchImageZoom)
+        switchImageZoom?.isChecked = SettingsManager.isImageZoomEnabled(context)
+        switchImageZoom?.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked != SettingsManager.isImageZoomEnabled(context)) {
+                SettingsManager.setImageZoomEnabled(context, isChecked)
+            }
+        }
+
 
 
         // 11. TTS Settings (Voice, Speed, Pitch, Highlight Toggle & Color)
@@ -1005,6 +1021,7 @@ class SettingsBottomSheet : DialogFragment() {
             "~$wpm сл/мин"
         )
         if (SettingsManager.isAutoScrollEnabled(ctx)) readingParts.add("автолист.")
+        if (SettingsManager.isFootnotePopupEnabled(ctx) && readingParts.size < 3) readingParts.add("сноски")
         rootView.findViewById<TextView>(R.id.tvCatReadingSummary)?.text = readingParts.joinToString(" • ")
 
         // 5. Audio (TTS) & Sleep
@@ -1154,7 +1171,9 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.tvStatusBarTimeLeftTitle,
             R.id.tvCardTtsSleepTitle,
             R.id.tvTtsFadeOutTitle,
-            R.id.tvTtsStopChapterEndTitle
+            R.id.tvTtsStopChapterEndTitle,
+            R.id.tvFootnotePopupTitle,
+            R.id.tvImageZoomTitle
         ).forEach { id ->
             rootView.findViewById<TextView>(id)?.setTextColor(textPrimaryColor)
         }
@@ -1204,7 +1223,10 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.tvTtsHighlightDesc,
             R.id.tvTtsHighlightColorLabel,
             R.id.tvTtsFadeOutDesc,
-            R.id.tvTtsStopChapterEndDesc
+            R.id.tvTtsStopChapterEndDesc,
+            R.id.tvReadingMediaSectionLabel,
+            R.id.tvFootnotePopupDesc,
+            R.id.tvImageZoomDesc
         ).forEach { id ->
             rootView.findViewById<TextView>(id)?.setTextColor(textSecondaryColor)
         }
@@ -1216,6 +1238,7 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.dividerLayoutAnim,
             R.id.dividerReadingInfoCard,
             R.id.dividerReadingMisc,
+            R.id.dividerReadingMedia,
             R.id.dividerTtsSleepCard,
             R.id.dividerSleepTimer
         ).forEach { id ->
@@ -1294,6 +1317,8 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.switchStatusBarQuick,
             R.id.switchStatusBarTimeLeft,
             R.id.switchSilentMode,
+            R.id.switchFootnotePopup,
+            R.id.switchImageZoom,
             R.id.switchTtsHighlight,
             R.id.switchTtsFadeOut,
             R.id.switchTtsStopChapterEnd

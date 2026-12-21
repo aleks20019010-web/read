@@ -61,6 +61,10 @@ object SettingsManager {
     const val KEY_READING_CHARS_PER_MINUTE = "reading_chars_per_minute"
     const val KEY_TTS_SLEEP_FADE_OUT_ENABLED = "tts_sleep_fade_out_enabled"
     const val KEY_TTS_STOP_AT_CHAPTER_END = "tts_stop_at_chapter_end"
+    const val KEY_FOOTNOTE_POPUP_ENABLED = "footnote_popup_enabled"
+    const val KEY_IMAGE_ZOOM_ENABLED = "image_zoom_enabled"
+    const val KEY_LIBRARY_GROUP_SERIES = "library_group_series"
+    const val KEY_LIBRARY_GRID_VIEW = "library_grid_view"
 
     const val SORT_TITLE_ASC = "TITLE_ASC"
     const val SORT_TITLE_DESC = "TITLE_DESC"
@@ -128,6 +132,10 @@ object SettingsManager {
     private var cachedTtsStopAtChapterEnd: Boolean? = null
     private var cachedAutoScrollEnabled: Boolean? = null
     private var cachedAutoScrollSeconds: Int? = null
+    private var cachedFootnotePopupEnabled: Boolean? = null
+    private var cachedImageZoomEnabled: Boolean? = null
+    private var cachedLibraryGroupSeries: Boolean? = null
+    private var cachedLibraryGridView: Boolean? = null
 
     private fun getPrefs(context: Context): SharedPreferences {
         if (prefs == null) {
@@ -730,6 +738,33 @@ object SettingsManager {
         notifyChanged()
     }
 
+    fun isLibrarySeriesGroupingEnabled(context: Context): Boolean {
+        if (cachedLibraryGroupSeries == null) {
+            cachedLibraryGroupSeries = getPrefs(context).getBoolean(KEY_LIBRARY_GROUP_SERIES, false)
+        }
+        return cachedLibraryGroupSeries!!
+    }
+
+    fun setLibrarySeriesGroupingEnabled(context: Context, enabled: Boolean) {
+        if (cachedLibraryGroupSeries == enabled) return
+        cachedLibraryGroupSeries = enabled
+        getPrefs(context).edit().putBoolean(KEY_LIBRARY_GROUP_SERIES, enabled).apply()
+        notifyChanged()
+    }
+
+    fun isLibraryGridView(context: Context): Boolean {
+        if (cachedLibraryGridView == null) {
+            cachedLibraryGridView = getPrefs(context).getBoolean(KEY_LIBRARY_GRID_VIEW, true)
+        }
+        return cachedLibraryGridView!!
+    }
+
+    fun setLibraryGridView(context: Context, isGrid: Boolean) {
+        if (cachedLibraryGridView == isGrid) return
+        cachedLibraryGridView = isGrid
+        getPrefs(context).edit().putBoolean(KEY_LIBRARY_GRID_VIEW, isGrid).apply()
+    }
+
     fun getTtsSpeechRate(context: Context): Float {
         if (cachedTtsSpeechRate == null) {
             cachedTtsSpeechRate = getPrefs(context).getFloat(KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.75f, 2.0f)
@@ -933,6 +968,34 @@ object SettingsManager {
         cachedTtsStopAtChapterEnd = enabled
         getPrefs(context).edit().putBoolean(KEY_TTS_STOP_AT_CHAPTER_END, enabled).apply()
         notifyTtsChanged()
+    }
+
+    fun isFootnotePopupEnabled(context: Context): Boolean {
+        if (cachedFootnotePopupEnabled == null) {
+            cachedFootnotePopupEnabled = getPrefs(context).getBoolean(KEY_FOOTNOTE_POPUP_ENABLED, true)
+        }
+        return cachedFootnotePopupEnabled!!
+    }
+
+    fun setFootnotePopupEnabled(context: Context, enabled: Boolean) {
+        if (cachedFootnotePopupEnabled == enabled) return
+        cachedFootnotePopupEnabled = enabled
+        getPrefs(context).edit().putBoolean(KEY_FOOTNOTE_POPUP_ENABLED, enabled).apply()
+        notifyChanged()
+    }
+
+    fun isImageZoomEnabled(context: Context): Boolean {
+        if (cachedImageZoomEnabled == null) {
+            cachedImageZoomEnabled = getPrefs(context).getBoolean(KEY_IMAGE_ZOOM_ENABLED, true)
+        }
+        return cachedImageZoomEnabled!!
+    }
+
+    fun setImageZoomEnabled(context: Context, enabled: Boolean) {
+        if (cachedImageZoomEnabled == enabled) return
+        cachedImageZoomEnabled = enabled
+        getPrefs(context).edit().putBoolean(KEY_IMAGE_ZOOM_ENABLED, enabled).apply()
+        notifyChanged()
     }
 
     fun applyLocale(context: Context): Context {
