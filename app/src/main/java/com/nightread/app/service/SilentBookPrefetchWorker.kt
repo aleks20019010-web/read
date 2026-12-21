@@ -66,7 +66,7 @@ class SilentBookPrefetchWorker(
             var downloadedCount = 0
 
             // 1. Заранее подкачиваем следующий том начатых/дочитываемых серий (из облака и OPDS)
-            val seriesTargets = SeriesTrackingStore.getActiveTrackingTargets(allBooks)
+            val seriesTargets = BookRecommendationEngine.findMissingNextSeriesTargets(allBooks)
             for (target in seriesTargets.take(2)) {
                 if (downloadedCount >= MAX_BOOKS_PER_RUN) break
 
