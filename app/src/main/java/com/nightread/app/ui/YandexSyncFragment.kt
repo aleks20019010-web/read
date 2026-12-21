@@ -38,6 +38,7 @@ import com.nightread.app.data.CloudProgressSyncHelper
 import com.nightread.app.data.KaraDavConfig
 import com.nightread.app.data.KaraDavManager
 import com.nightread.app.data.KaraDavSyncBackend
+import com.nightread.app.data.SettingsManager
 import com.nightread.app.data.SyncBackendFactory
 import com.nightread.app.data.SyncCancellationManager
 import com.nightread.app.data.SyncErrorHandler

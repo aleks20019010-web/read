@@ -21,12 +21,16 @@ object ReaderWebViewPaginator {
         leftPaddingDp: Int = 8,
         rightPaddingDp: Int = 8,
         isHyphenationEnabled: Boolean = true,
-        initialTargetOffset: Int = 0
+        initialTargetOffset: Int = 0,
+        ttsHighlightColor: String = "gold",
+        textAlignment: String = "justify",
+        paragraphIndentDp: Int = 12
     ): String {
         Log.d(
             TAG,
             "Sanitizing and wrapping HTML: length=${rawText.length}, font=$fontFamily, size=$fontSize, " +
                 "w=$viewportWidth, h=$viewportHeight, anim=$pageAnimation, hyphens=$isHyphenationEnabled, " +
+                "align=$textAlignment, indent=$paragraphIndentDp, " +
                 "targetOffset=$initialTargetOffset, paddingDp=t:$topPaddingDp, b:$bottomPaddingDp, l:$leftPaddingDp, r:$rightPaddingDp"
         )
 
@@ -34,13 +38,17 @@ object ReaderWebViewPaginator {
         val safeBottomPadding = bottomPaddingDp.coerceAtLeast(0)
         val safeLeftPadding = leftPaddingDp.coerceAtLeast(0)
         val safeRightPadding = rightPaddingDp.coerceAtLeast(0)
+        val safeTextAlign = when (textAlignment) {
+            "left", "center", "right" -> textAlignment
+            else -> "justify"
+        }
+        val safeIndentPx = if (safeTextAlign == "center") 0 else paragraphIndentDp.coerceIn(0, 48)
 
         val processedHtml = processBookMarkupToHtml(rawText)
         val resolvedFontStack = resolveCssFontStack(fontFamily)
         val weightCss = computeFontWeightCss(fontFamily, fontWeight)
         val isDarkBg = isHexColorDark(bgColorHex)
-        val ttsHighlightBg = if (isDarkBg) "rgba(229, 192, 123, 0.28)" else "rgba(229, 192, 123, 0.42)"
-        val ttsHighlightOutline = if (isDarkBg) "rgba(229, 192, 123, 0.22)" else "rgba(184, 134, 45, 0.26)"
+        val (ttsHighlightBg, ttsHighlightOutline) = resolveTtsHighlightColors(ttsHighlightColor, isDarkBg)
 
         return """
             <!DOCTYPE html>
@@ -129,8 +137,8 @@ object ReaderWebViewPaginator {
                         box-sizing: border-box;
                         margin-top: 0;
                         margin-bottom: 0;
-                        text-indent: 0.8em;
-                        text-align: justify;
+                        text-indent: ${safeIndentPx}px;
+                        text-align: $safeTextAlign;
                         text-justify: inter-word;
                         hyphens: ${if (isHyphenationEnabled) "auto" else "none"};
                         -webkit-hyphens: ${if (isHyphenationEnabled) "auto" else "none"};
@@ -860,7 +868,7 @@ object ReaderWebViewPaginator {
                         }
                     }
 
-                    window.updateStyles = function(fontFamily, fontSize, fontWeight, lineHeight, textColor, bgColor, isHyphenation, topPaddingDp, bottomPaddingDp, leftPaddingDp, rightPaddingDp) {
+                    window.updateStyles = function(fontFamily, fontSize, fontWeight, lineHeight, textColor, bgColor, isHyphenation, topPaddingDp, bottomPaddingDp, leftPaddingDp, rightPaddingDp, textAlignment, paragraphIndentDp) {
                         var anchor = captureReadingAnchor();
 
                         var styleEl = document.getElementById('dynamic-reader-styles');
@@ -871,17 +879,22 @@ object ReaderWebViewPaginator {
                         }
                         var fontStack = resolveFontStackJs(fontFamily);
                         var weightCss = computeWeightCssJs(fontFamily, fontWeight);
+                        var safeAlign = (textAlignment === 'left' || textAlignment === 'center' || textAlignment === 'right') ? textAlignment : 'justify';
+                        var rawIndent = (typeof paragraphIndentDp === 'number' && isFinite(paragraphIndentDp)) ? Math.max(0, Math.min(48, paragraphIndentDp)) : 12;
+                        var safeIndent = (safeAlign === 'center') ? 0 : rawIndent;
                         var isDarkNow = isDarkHexJs(bgColor);
-                        var ttsBgNow = isDarkNow ? 'rgba(229, 192, 123, 0.28)' : 'rgba(229, 192, 123, 0.42)';
-                        var ttsOutlineNow = isDarkNow ? 'rgba(229, 192, 123, 0.22)' : 'rgba(184, 134, 45, 0.26)';
+                        var ttsBgNow = window.__nrTtsBg || (isDarkNow ? 'rgba(229, 192, 123, 0.28)' : 'rgba(229, 192, 123, 0.42)');
+                        var ttsOutlineNow = window.__nrTtsOutline || (isDarkNow ? 'rgba(229, 192, 123, 0.22)' : 'rgba(184, 134, 45, 0.26)');
                         styleEl.innerHTML =
                             'html { background-color: ' + bgColor + ' !important; color: ' + textColor + ' !important; } ' +
                             'body { font-family: ' + fontStack + ' !important; font-size: ' + fontSize + 'px !important; ' + weightCss + ' line-height: ' + lineHeight + ' !important; background-color: ' + bgColor + ' !important; color: ' + textColor + ' !important; } ' +
                             '#page-viewport { top: ' + topPaddingDp + 'px !important; height: calc(100vh - ' + topPaddingDp + 'px - ' + bottomPaddingDp + 'px) !important; } ' +
                             'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, div { padding-left: ' + leftPaddingDp + 'px !important; padding-right: ' + rightPaddingDp + 'px !important; hyphens: ' + (isHyphenation ? 'auto' : 'none') + ' !important; -webkit-hyphens: ' + (isHyphenation ? 'auto' : 'none') + ' !important; } ' +
-                            '#page-viewport, #content-container { padding-left: 0 !important; padding-right: 0 !important; } ' +
+                            'p, blockquote, ul, ol, li { text-align: ' + safeAlign + ' !important; text-indent: ' + safeIndent + 'px !important; } ' +
+                            '#page-viewport, #content-container { padding-left: 0 !important; padding-right: 0 !important; text-indent: 0 !important; } ' +
                             'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, li, div, span { color: ' + textColor + ' !important; } ' +
                             'mark.nr-tts-active { background-color: ' + ttsBgNow + ' !important; color: inherit !important; box-shadow: 0 0 0 1px ' + ttsOutlineNow + ' !important; } ' +
+                            'h1, h2, h3, h4, h5, h6, .chapter-title, .prologue-title, .annotation-title { text-align: center !important; text-indent: 0 !important; } ' +
                             'h1, h2, h3, h4, h5, h6, .chapter-title, .prologue-title, .annotation-title, b, strong { font-weight: 700 !important; font-variation-settings: "wght" 700 !important; -webkit-text-stroke: 0px transparent !important; } ' +
                             '.note { color: #007AFF !important; }';
 
@@ -1131,6 +1144,21 @@ object ReaderWebViewPaginator {
                             .replace(/\s+/g, ' ')
                             .trim();
                     }
+
+                    window.setTtsHighlightStyle = function(bgRgba, outlineRgba) {
+                        try {
+                            window.__nrTtsBg = bgRgba || '';
+                            window.__nrTtsOutline = outlineRgba || '';
+                            var styleEl = document.getElementById('dynamic-tts-highlight-styles');
+                            if (!styleEl) {
+                                styleEl = document.createElement('style');
+                                styleEl.id = 'dynamic-tts-highlight-styles';
+                                document.head.appendChild(styleEl);
+                            }
+                            styleEl.innerHTML =
+                                'mark.nr-tts-active { background-color: ' + bgRgba + ' !important; color: inherit !important; box-shadow: 0 0 0 1px ' + outlineRgba + ' !important; }';
+                        } catch (e) {}
+                    };
 
                     window.clearTtsHighlight = function() {
                         try {
@@ -1689,5 +1717,30 @@ object ReaderWebViewPaginator {
         }
 
         return false
+    }
+
+    fun resolveTtsHighlightColors(colorKey: String, isDarkBg: Boolean): Pair<String, String> {
+        return when (colorKey) {
+            "blue" -> if (isDarkBg) {
+                "rgba(100, 181, 246, 0.28)" to "rgba(100, 181, 246, 0.24)"
+            } else {
+                "rgba(100, 181, 246, 0.36)" to "rgba(41, 121, 204, 0.24)"
+            }
+            "green" -> if (isDarkBg) {
+                "rgba(129, 199, 132, 0.28)" to "rgba(129, 199, 132, 0.24)"
+            } else {
+                "rgba(129, 199, 132, 0.36)" to "rgba(56, 142, 60, 0.24)"
+            }
+            "purple" -> if (isDarkBg) {
+                "rgba(179, 136, 255, 0.28)" to "rgba(179, 136, 255, 0.24)"
+            } else {
+                "rgba(179, 136, 255, 0.34)" to "rgba(124, 77, 255, 0.24)"
+            }
+            else -> if (isDarkBg) {
+                "rgba(229, 192, 123, 0.28)" to "rgba(229, 192, 123, 0.22)"
+            } else {
+                "rgba(229, 192, 123, 0.42)" to "rgba(184, 134, 45, 0.26)"
+            }
+        }
     }
 }
