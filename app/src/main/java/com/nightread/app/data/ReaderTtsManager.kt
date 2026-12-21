@@ -33,6 +33,7 @@ data class ReaderTtsState(
     val totalSegments: Int = 0,
     val currentSnippet: String = "",
     val currentCharOffset: Int = 0,
+    val currentEndOffset: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -108,7 +109,8 @@ class ReaderTtsManager(
             currentSegmentIndex = targetIndex,
             totalSegments = segments.size,
             currentSnippet = segments[targetIndex].text,
-            currentCharOffset = segments[targetIndex].startOffset
+            currentCharOffset = segments[targetIndex].startOffset,
+            currentEndOffset = segments[targetIndex].endOffset
         )
         playAtIndex(targetIndex)
     }
@@ -147,6 +149,7 @@ class ReaderTtsManager(
             currentSegmentIndex = nextIdx,
             currentSnippet = seg.text,
             currentCharOffset = seg.startOffset,
+            currentEndOffset = seg.endOffset,
             errorMessage = null
         )
         onOffsetChanged(seg.startOffset)
@@ -163,6 +166,7 @@ class ReaderTtsManager(
             currentSegmentIndex = prevIdx,
             currentSnippet = seg.text,
             currentCharOffset = seg.startOffset,
+            currentEndOffset = seg.endOffset,
             errorMessage = null
         )
         onOffsetChanged(seg.startOffset)
@@ -256,6 +260,7 @@ class ReaderTtsManager(
                 totalSegments = segments.size,
                 currentSnippet = segment.text,
                 currentCharOffset = segment.startOffset,
+                currentEndOffset = segment.endOffset,
                 errorMessage = null
             )
         } else {
@@ -336,7 +341,8 @@ class ReaderTtsManager(
                         isPlaying = true,
                         currentSegmentIndex = idx,
                         currentSnippet = seg.text,
-                        currentCharOffset = seg.startOffset
+                        currentCharOffset = seg.startOffset,
+                        currentEndOffset = seg.endOffset
                     )
                     onOffsetChanged(seg.startOffset)
                 }

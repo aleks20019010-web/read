@@ -289,7 +289,9 @@ fun ReaderComposeScreen(
 
     val ttsManager = remember(context) {
         ReaderTtsManager(context) { newOffset ->
-            pendingTargetOffset = newOffset
+            if (newOffset >= 0) {
+                (context as? BookReaderActivity)?.currentCharOffset = newOffset
+            }
         }
     }
     val ttsState by ttsManager.state.collectAsState()
@@ -520,6 +522,37 @@ fun ReaderComposeScreen(
             view.isSoundEffectsEnabled = !isSilentModeEnabled
             webViewRef?.isSoundEffectsEnabled = !isSilentModeEnabled
         } catch (_: Exception) {
+        }
+    }
+
+    LaunchedEffect(
+        webViewRef,
+        isProgressLoaded,
+        ttsState.isActive,
+        ttsState.currentSegmentIndex,
+        ttsState.currentCharOffset,
+        ttsState.currentSnippet
+    ) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        if (!isProgressLoaded) return@LaunchedEffect
+        if (ttsState.isActive && ttsState.currentSnippet.isNotBlank()) {
+            val escapedSnippet = org.json.JSONObject.quote(ttsState.currentSnippet)
+            val targetOffset = ttsState.currentCharOffset
+            wv.evaluateJavascript(
+                "window.highlightTtsSegment ? window.highlightTtsSegment($escapedSnippet, $targetOffset) : false;"
+            ) { result ->
+                if (result == "false" || result == "null") {
+                    pendingTargetOffset = targetOffset
+                }
+            }
+        } else {
+            wv.evaluateJavascript("window.clearTtsHighlight && window.clearTtsHighlight();", null)
+        }
+    }
+
+    DisposableEffect(webViewRef) {
+        onDispose {
+            webViewRef?.evaluateJavascript("window.clearTtsHighlight && window.clearTtsHighlight();", null)
         }
     }
 

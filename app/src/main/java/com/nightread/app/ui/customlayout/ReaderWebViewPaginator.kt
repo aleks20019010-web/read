@@ -38,6 +38,9 @@ object ReaderWebViewPaginator {
         val processedHtml = processBookMarkupToHtml(rawText)
         val resolvedFontStack = resolveCssFontStack(fontFamily)
         val weightCss = computeFontWeightCss(fontFamily, fontWeight)
+        val isDarkBg = isHexColorDark(bgColorHex)
+        val ttsHighlightBg = if (isDarkBg) "rgba(229, 192, 123, 0.28)" else "rgba(229, 192, 123, 0.42)"
+        val ttsHighlightOutline = if (isDarkBg) "rgba(229, 192, 123, 0.22)" else "rgba(184, 134, 45, 0.26)"
 
         return """
             <!DOCTYPE html>
@@ -85,6 +88,14 @@ object ReaderWebViewPaginator {
                     ::selection {
                         background-color: rgba(229, 192, 123, 0.38);
                         color: inherit;
+                    }
+                    mark.nr-tts-active {
+                        background-color: $ttsHighlightBg;
+                        color: inherit !important;
+                        border-radius: 3px;
+                        box-shadow: 0 0 0 1px $ttsHighlightOutline;
+                        box-decoration-break: clone;
+                        -webkit-box-decoration-break: clone;
                     }
                     #page-viewport {
                         position: fixed;
@@ -860,6 +871,9 @@ object ReaderWebViewPaginator {
                         }
                         var fontStack = resolveFontStackJs(fontFamily);
                         var weightCss = computeWeightCssJs(fontFamily, fontWeight);
+                        var isDarkNow = isDarkHexJs(bgColor);
+                        var ttsBgNow = isDarkNow ? 'rgba(229, 192, 123, 0.28)' : 'rgba(229, 192, 123, 0.42)';
+                        var ttsOutlineNow = isDarkNow ? 'rgba(229, 192, 123, 0.22)' : 'rgba(184, 134, 45, 0.26)';
                         styleEl.innerHTML =
                             'html { background-color: ' + bgColor + ' !important; color: ' + textColor + ' !important; } ' +
                             'body { font-family: ' + fontStack + ' !important; font-size: ' + fontSize + 'px !important; ' + weightCss + ' line-height: ' + lineHeight + ' !important; background-color: ' + bgColor + ' !important; color: ' + textColor + ' !important; } ' +
@@ -867,6 +881,7 @@ object ReaderWebViewPaginator {
                             'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, div { padding-left: ' + leftPaddingDp + 'px !important; padding-right: ' + rightPaddingDp + 'px !important; hyphens: ' + (isHyphenation ? 'auto' : 'none') + ' !important; -webkit-hyphens: ' + (isHyphenation ? 'auto' : 'none') + ' !important; } ' +
                             '#page-viewport, #content-container { padding-left: 0 !important; padding-right: 0 !important; } ' +
                             'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, li, div, span { color: ' + textColor + ' !important; } ' +
+                            'mark.nr-tts-active { background-color: ' + ttsBgNow + ' !important; color: inherit !important; box-shadow: 0 0 0 1px ' + ttsOutlineNow + ' !important; } ' +
                             'h1, h2, h3, h4, h5, h6, .chapter-title, .prologue-title, .annotation-title, b, strong { font-weight: 700 !important; font-variation-settings: "wght" 700 !important; -webkit-text-stroke: 0px transparent !important; } ' +
                             '.note { color: #007AFF !important; }';
 
@@ -1094,6 +1109,262 @@ object ReaderWebViewPaginator {
                         }
                     });
 
+                    function isDarkHexJs(hex) {
+                        if (!hex || typeof hex !== 'string') return true;
+                        var clean = hex.replace('#', '').trim();
+                        if (clean.length === 3) {
+                            clean = clean.charAt(0) + clean.charAt(0) + clean.charAt(1) + clean.charAt(1) + clean.charAt(2) + clean.charAt(2);
+                        }
+                        if (clean.length !== 6) return true;
+                        var r = parseInt(clean.substring(0, 2), 16);
+                        var g = parseInt(clean.substring(2, 4), 16);
+                        var b = parseInt(clean.substring(4, 6), 16);
+                        var lum = (0.299 * r + 0.587 * g + 0.114 * b);
+                        return lum < 128;
+                    }
+
+                    function normalizeForTtsMatch(raw) {
+                        if (!raw) return '';
+                        return String(raw)
+                            .replace(/[\u00AD\u200B\u200C\u200D\uFEFF]/g, '')
+                            .replace(/[\r\n\t\u00A0]+/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    }
+
+                    window.clearTtsHighlight = function() {
+                        try {
+                            var container = getContainer();
+                            if (!container) return;
+                            var marks = container.querySelectorAll('mark.nr-tts-active');
+                            var parents = [];
+                            for (var i = 0; i < marks.length; i++) {
+                                var mark = marks[i];
+                                var parent = mark.parentNode;
+                                if (!parent) continue;
+                                while (mark.firstChild) {
+                                    parent.insertBefore(mark.firstChild, mark);
+                                }
+                                parent.removeChild(mark);
+                                if (parents.indexOf(parent) === -1) {
+                                    parents.push(parent);
+                                }
+                            }
+                            for (var j = 0; j < parents.length; j++) {
+                                try {
+                                    parents[j].normalize();
+                                } catch (eNorm) {}
+                            }
+                        } catch (e) {}
+                    };
+
+                    function collectNormalizedTextMap(rootEl) {
+                        var normChars = [];
+                        var rawNodes = [];
+                        var rawOffsets = [];
+                        var lastWasSpace = true;
+
+                        var walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null, false);
+                        var node;
+                        while ((node = walker.nextNode())) {
+                            var parent = node.parentNode;
+                            var tag = parent && parent.tagName ? parent.tagName.toUpperCase() : '';
+                            if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+                            var val = node.nodeValue || '';
+                            for (var i = 0; i < val.length; i++) {
+                                var ch = val.charAt(i);
+                                if (ch === '\u00AD' || ch === '\u200B' || ch === '\u200C' || ch === '\u200D' || ch === '\uFEFF') {
+                                    continue;
+                                }
+                                var isWs = (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === '\u00A0' || /\s/.test(ch));
+                                if (isWs) {
+                                    if (!lastWasSpace) {
+                                        normChars.push(' ');
+                                        rawNodes.push(node);
+                                        rawOffsets.push(i);
+                                        lastWasSpace = true;
+                                    }
+                                } else {
+                                    normChars.push(ch);
+                                    rawNodes.push(node);
+                                    rawOffsets.push(i);
+                                    lastWasSpace = false;
+                                }
+                            }
+                        }
+
+                        while (normChars.length > 0 && normChars[normChars.length - 1] === ' ') {
+                            normChars.pop();
+                            rawNodes.pop();
+                            rawOffsets.pop();
+                        }
+
+                        return {
+                            text: normChars.join(''),
+                            nodes: rawNodes,
+                            offsets: rawOffsets
+                        };
+                    }
+
+                    function findSnippetSpanInMap(map, needle) {
+                        if (!map || !map.text || !needle) return null;
+                        var hay = map.text;
+                        var idx = hay.indexOf(needle);
+                        if (idx !== -1) {
+                            return { start: idx, end: idx + needle.length };
+                        }
+                        var hayLower = hay.toLowerCase();
+                        var needleLower = needle.toLowerCase();
+                        idx = hayLower.indexOf(needleLower);
+                        if (idx !== -1) {
+                            return { start: idx, end: idx + needle.length };
+                        }
+
+                        // Fallback: match opening and closing anchors inside the same block
+                        var words = needleLower.split(' ');
+                        if (words.length >= 4) {
+                            var startAnchor = words.slice(0, Math.min(4, words.length)).join(' ');
+                            var startIdx = hayLower.indexOf(startAnchor);
+                            if (startIdx !== -1) {
+                                var endAnchor = words.slice(Math.max(0, words.length - 3)).join(' ');
+                                var endIdx = hayLower.indexOf(endAnchor, startIdx);
+                                if (endIdx !== -1 && (endIdx + endAnchor.length - startIdx) <= needle.length * 1.6 + 40) {
+                                    return { start: startIdx, end: endIdx + endAnchor.length };
+                                }
+                                var estEnd = Math.min(hay.length, startIdx + needle.length);
+                                return { start: startIdx, end: estEnd };
+                            }
+                        } else if (needleLower.length >= 10) {
+                            var shortAnchor = needleLower.substring(0, Math.min(28, needleLower.length));
+                            idx = hayLower.indexOf(shortAnchor);
+                            if (idx !== -1) {
+                                return { start: idx, end: Math.min(hay.length, idx + needle.length) };
+                            }
+                        }
+                        return null;
+                    }
+
+                    function wrapMapSpanWithMark(map, startIdx, endIdx) {
+                        if (!map || endIdx <= startIdx) return null;
+                        var slices = [];
+                        var curNode = null;
+                        var curStart = 0;
+                        var curEnd = 0;
+
+                        for (var i = startIdx; i < endIdx; i++) {
+                            var n = map.nodes[i];
+                            var off = map.offsets[i];
+                            if (!n || n.nodeType !== 3) continue;
+                            if (n === curNode) {
+                                curEnd = off + 1;
+                            } else {
+                                if (curNode) {
+                                    slices.push({ node: curNode, start: curStart, end: curEnd });
+                                }
+                                curNode = n;
+                                curStart = off;
+                                curEnd = off + 1;
+                            }
+                        }
+                        if (curNode) {
+                            slices.push({ node: curNode, start: curStart, end: curEnd });
+                        }
+                        if (!slices.length) return null;
+
+                        var firstMark = null;
+                        for (var s = slices.length - 1; s >= 0; s--) {
+                            var sl = slices[s];
+                            var textNode = sl.node;
+                            var len = (textNode.nodeValue || '').length;
+                            var safeStart = Math.max(0, Math.min(len, sl.start));
+                            var safeEnd = Math.max(safeStart, Math.min(len, sl.end));
+                            if (safeEnd <= safeStart || !textNode.parentNode) continue;
+
+                            var targetNode = textNode;
+                            if (safeEnd < len) {
+                                targetNode.splitText(safeEnd);
+                            }
+                            if (safeStart > 0) {
+                                targetNode = targetNode.splitText(safeStart);
+                            }
+                            var mark = document.createElement('mark');
+                            mark.className = 'nr-tts-active';
+                            targetNode.parentNode.insertBefore(mark, targetNode);
+                            mark.appendChild(targetNode);
+                            firstMark = mark;
+                        }
+                        return firstMark;
+                    }
+
+                    window.highlightTtsSegment = function(snippet, approxOffset) {
+                        try {
+                            window.clearTtsHighlight();
+                            var needle = normalizeForTtsMatch(snippet);
+                            if (!needle || needle.length < 1) return false;
+
+                            var blocks = document.querySelectorAll('#content-container p, #content-container h1, #content-container h2, #content-container h3, #content-container h4, #content-container h5, #content-container h6, #content-container blockquote, #content-container li');
+                            if (!blocks || !blocks.length) return false;
+
+                            var targetOffset = Number(approxOffset) || 0;
+                            var bestIdx = 0;
+                            var minDiff = Infinity;
+                            for (var i = 0; i < blocks.length; i++) {
+                                var offAttr = blocks[i].getAttribute('data-offset');
+                                if (offAttr !== null) {
+                                    var offVal = parseInt(offAttr, 10) || 0;
+                                    var diff = Math.abs(offVal - targetOffset);
+                                    if (diff < minDiff) {
+                                        minDiff = diff;
+                                        bestIdx = i;
+                                    }
+                                }
+                            }
+
+                            var orderedIndices = [];
+                            var maxRadius = Math.min(blocks.length, 40);
+                            orderedIndices.push(bestIdx);
+                            for (var r = 1; r <= maxRadius; r++) {
+                                if (bestIdx + r < blocks.length) orderedIndices.push(bestIdx + r);
+                                if (bestIdx - r >= 0) orderedIndices.push(bestIdx - r);
+                            }
+
+                            var firstMark = null;
+                            for (var k = 0; k < orderedIndices.length; k++) {
+                                var el = blocks[orderedIndices[k]];
+                                var map = collectNormalizedTextMap(el);
+                                if (!map.text) continue;
+                                var span = findSnippetSpanInMap(map, needle);
+                                if (span) {
+                                    firstMark = wrapMapSpanWithMark(map, span.start, span.end);
+                                    if (firstMark) break;
+                                }
+                            }
+
+                            if (!firstMark) return false;
+
+                            // Ensure highlighted text is on the visible paginated column
+                            syncViewportMetrics();
+                            var vp = getViewport();
+                            var vw = getPageWidth();
+                            var totalPages = getTotalPages();
+                            if (vp && vw > 0) {
+                                var vpRect = vp.getBoundingClientRect();
+                                var rects = firstMark.getClientRects ? firstMark.getClientRects() : null;
+                                var mRect = (rects && rects.length > 0) ? rects[0] : firstMark.getBoundingClientRect();
+                                var absLeft = (mRect.left - vpRect.left) + vp.scrollLeft;
+                                var targetPage = Math.max(0, Math.min(totalPages - 1, Math.floor((absLeft + 4) / vw)));
+                                if (targetPage !== currentLogicalPage) {
+                                    var dir = targetPage > currentLogicalPage ? 1 : -1;
+                                    applyPageScroll(targetPage, false, dir);
+                                    reportCurrentPosition(targetPage);
+                                }
+                            }
+                            return true;
+                        } catch (e) {
+                            return false;
+                        }
+                    };
+
                     window.addEventListener('load', function() {
                         syncViewportMetrics();
                         if ($initialTargetOffset > 0) {
@@ -1107,6 +1378,23 @@ object ReaderWebViewPaginator {
             </body>
             </html>
         """.trimIndent()
+    }
+
+    private fun isHexColorDark(hex: String): Boolean {
+        val clean = hex.trim().removePrefix("#")
+        val normalized = when (clean.length) {
+            3 -> "${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}"
+            6 -> clean
+            else -> return true
+        }
+        return try {
+            val r = normalized.substring(0, 2).toInt(16)
+            val g = normalized.substring(2, 4).toInt(16)
+            val b = normalized.substring(4, 6).toInt(16)
+            (0.299 * r + 0.587 * g + 0.114 * b) < 128.0
+        } catch (_: Exception) {
+            true
+        }
     }
 
     private fun resolveCssFontStack(fontFamily: String): String {
