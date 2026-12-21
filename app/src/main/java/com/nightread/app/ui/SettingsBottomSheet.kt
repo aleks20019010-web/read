@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,8 +14,10 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -28,6 +31,18 @@ import com.nightread.app.data.SettingsManager
 import com.nightread.app.data.TtsVoiceOption
 
 class SettingsBottomSheet : DialogFragment() {
+
+    private enum class SettingsPage {
+        MAIN,
+        THEME_LIGHT,
+        TYPOGRAPHY,
+        LAYOUT,
+        READING,
+        AUDIO_SLEEP
+    }
+
+    private var currentPage: SettingsPage = SettingsPage.MAIN
+    private var rootContentView: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,13 +62,50 @@ class SettingsBottomSheet : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val context = requireContext()
+        rootContentView = view
 
         // Enable closing by tapping outside
         dialog?.setCanceledOnTouchOutside(true)
 
-        // 1. Close Button
+        // System Back returns from a subcategory to the main categories list first
+        dialog?.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && currentPage != SettingsPage.MAIN) {
+                navigateTo(SettingsPage.MAIN, view, animate = true)
+                true
+            } else {
+                false
+            }
+        }
+
+        // 1. Header Navigation Buttons
         view.findViewById<ImageButton>(R.id.btnClose).setOnClickListener {
             dismiss()
+        }
+        view.findViewById<ImageButton>(R.id.btnBack)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.MAIN, view, animate = true)
+        }
+
+        // 1b. Category Card Navigation
+        view.findViewById<View>(R.id.catThemeLight)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.THEME_LIGHT, view, animate = true)
+        }
+        view.findViewById<View>(R.id.catTypography)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.TYPOGRAPHY, view, animate = true)
+        }
+        view.findViewById<View>(R.id.catLayout)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.LAYOUT, view, animate = true)
+        }
+        view.findViewById<View>(R.id.catReading)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.READING, view, animate = true)
+        }
+        view.findViewById<View>(R.id.catAudioSleep)?.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            navigateTo(SettingsPage.AUDIO_SLEEP, view, animate = true)
         }
 
         // 2. Font Selection (Spinner)
@@ -138,17 +190,34 @@ class SettingsBottomSheet : DialogFragment() {
             }
         }
 
-        // 3. Font Size (SeekBar)
+        // 3. Font Size (SeekBar + Quick Stepper Buttons on main menu)
         val tvFontSizeValue = view.findViewById<TextView>(R.id.tvFontSizeValue)
+        val tvQuickFontSize = view.findViewById<TextView>(R.id.tvQuickFontSize)
+        val btnQuickFontMinus = view.findViewById<TextView>(R.id.btnQuickFontMinus)
+        val btnQuickFontPlus = view.findViewById<TextView>(R.id.btnQuickFontPlus)
         val seekBarFontSize = view.findViewById<SeekBar>(R.id.seekBarFontSize)
-        val currentFontSize = SettingsManager.getFontSize(context).toInt()
+        val currentFontSize = SettingsManager.getFontSize(context).toInt().coerceIn(14, 28)
         tvFontSizeValue.text = "$currentFontSize sp"
+        tvQuickFontSize?.text = "$currentFontSize"
         seekBarFontSize.progress = (currentFontSize - 14).coerceIn(0, 14)
         var lastFontSizeProgress = seekBarFontSize.progress
+        fun applyFontSizeFromQuick(delta: Int, anchor: View) {
+            val next = (SettingsManager.getFontSize(context).toInt() + delta).coerceIn(14, 28)
+            anchor.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            SettingsManager.setFontSize(context, next.toFloat())
+            tvFontSizeValue.text = "$next sp"
+            tvQuickFontSize?.text = "$next"
+            seekBarFontSize.progress = (next - 14).coerceIn(0, 14)
+            lastFontSizeProgress = seekBarFontSize.progress
+            updateCategorySummaries(view)
+        }
+        btnQuickFontMinus?.setOnClickListener { applyFontSizeFromQuick(-1, it) }
+        btnQuickFontPlus?.setOnClickListener { applyFontSizeFromQuick(+1, it) }
         seekBarFontSize.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val newSize = progress + 14
                 tvFontSizeValue.text = "$newSize sp"
+                tvQuickFontSize?.text = "$newSize"
                 if (fromUser) {
                     SettingsManager.setFontSize(context, newSize.toFloat())
                     if (progress != lastFontSizeProgress) {
@@ -660,8 +729,7 @@ class SettingsBottomSheet : DialogFragment() {
             }
         }
 
-        // 7g. Silent Mode & Status Bar controls (including quick-access Reading Info card)
-        val switchStatusBar = view.findViewById<SwitchCompat>(R.id.switchStatusBar)
+        // 7g. Silent Mode & Status Bar controls (inside Reading Info card)
         val switchStatusBarQuick = view.findViewById<SwitchCompat>(R.id.switchStatusBarQuick)
         val switchStatusBarTimeLeft = view.findViewById<SwitchCompat>(R.id.switchStatusBarTimeLeft)
         val tvReadingPaceValue = view.findViewById<TextView>(R.id.tvReadingPaceValue)
@@ -673,28 +741,13 @@ class SettingsBottomSheet : DialogFragment() {
         }
         updateReadingPaceLabel()
 
-        val initialStatusBar = SettingsManager.isStatusBarEnabled(context)
-        var isSyncingStatusBar = false
-        switchStatusBar?.isChecked = initialStatusBar
-        switchStatusBarQuick?.isChecked = initialStatusBar
+        switchStatusBarQuick?.isChecked = SettingsManager.isStatusBarEnabled(context)
         switchStatusBarTimeLeft?.isChecked = SettingsManager.isStatusBarShowTimeLeftEnabled(context)
 
-        fun applyStatusBarToggle(enabled: Boolean) {
-            if (isSyncingStatusBar) return
-            isSyncingStatusBar = true
-            switchStatusBar?.isChecked = enabled
-            switchStatusBarQuick?.isChecked = enabled
-            isSyncingStatusBar = false
-            if (enabled != SettingsManager.isStatusBarEnabled(context)) {
-                SettingsManager.setStatusBarEnabled(context, enabled)
-            }
-        }
-
-        switchStatusBar?.setOnCheckedChangeListener { _, isChecked ->
-            applyStatusBarToggle(isChecked)
-        }
         switchStatusBarQuick?.setOnCheckedChangeListener { _, isChecked ->
-            applyStatusBarToggle(isChecked)
+            if (isChecked != SettingsManager.isStatusBarEnabled(context)) {
+                SettingsManager.setStatusBarEnabled(context, isChecked)
+            }
         }
         switchStatusBarTimeLeft?.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked != SettingsManager.isStatusBarShowTimeLeftEnabled(context)) {
@@ -849,8 +902,121 @@ class SettingsBottomSheet : DialogFragment() {
             }
         }
 
-        // Apply initial colors based on current theme
+        // Apply initial colors based on current theme and initialize main categories page
         applyThemeColors(currentTheme, view)
+        navigateTo(SettingsPage.MAIN, view, animate = false)
+    }
+
+    override fun onDestroyView() {
+        rootContentView = null
+        super.onDestroyView()
+    }
+
+    private fun navigateTo(page: SettingsPage, rootView: View, animate: Boolean) {
+        currentPage = page
+        val pages = mapOf(
+            SettingsPage.MAIN to rootView.findViewById<View>(R.id.pageMain),
+            SettingsPage.THEME_LIGHT to rootView.findViewById<View>(R.id.pageThemeLight),
+            SettingsPage.TYPOGRAPHY to rootView.findViewById<View>(R.id.pageTypography),
+            SettingsPage.LAYOUT to rootView.findViewById<View>(R.id.pageLayout),
+            SettingsPage.READING to rootView.findViewById<View>(R.id.pageReading),
+            SettingsPage.AUDIO_SLEEP to rootView.findViewById<View>(R.id.pageAudioSleep)
+        )
+
+        val tvTitle = rootView.findViewById<TextView>(R.id.tvSettingsTitle)
+        val btnBack = rootView.findViewById<ImageButton>(R.id.btnBack)
+        val scroll = rootView.findViewById<ScrollView>(R.id.scrollSettings)
+
+        val titleRes = when (page) {
+            SettingsPage.MAIN -> R.string.drawer_settings
+            SettingsPage.THEME_LIGHT -> R.string.bs_cat_theme_light
+            SettingsPage.TYPOGRAPHY -> R.string.bs_cat_typography
+            SettingsPage.LAYOUT -> R.string.bs_cat_layout
+            SettingsPage.READING -> R.string.bs_cat_reading
+            SettingsPage.AUDIO_SLEEP -> R.string.bs_cat_audio_sleep
+        }
+        tvTitle?.setText(titleRes)
+        btnBack?.visibility = if (page == SettingsPage.MAIN) View.GONE else View.VISIBLE
+
+        if (page == SettingsPage.MAIN) {
+            updateCategorySummaries(rootView)
+        }
+
+        pages.forEach { (key, v) ->
+            if (v == null) return@forEach
+            if (key == page) {
+                v.animate().cancel()
+                if (animate) {
+                    v.alpha = 0f
+                    v.visibility = View.VISIBLE
+                    v.animate().alpha(1f).setDuration(140L).start()
+                } else {
+                    v.alpha = 1f
+                    v.visibility = View.VISIBLE
+                }
+            } else {
+                v.animate().cancel()
+                v.visibility = View.GONE
+            }
+        }
+        scroll?.post { scroll.scrollTo(0, 0) }
+    }
+
+    private fun updateCategorySummaries(rootView: View) {
+        val ctx = context ?: return
+
+        // 1. Theme & Light
+        val themeLabel = when (SettingsManager.getReadingTheme(ctx)) {
+            "light" -> "День"
+            "dark" -> "Ночь"
+            "sepia" -> "Сепия"
+            "sepia_contrast" -> "Сепия контраст"
+            "amoled" -> "AMOLED"
+            else -> "Ночь"
+        }
+        val themeParts = mutableListOf(themeLabel)
+        if (SettingsManager.isAutoBrightnessEnabled(ctx)) themeParts.add("автояркость")
+        if (SettingsManager.isExtraDimEnabled(ctx)) themeParts.add("затемн. ${SettingsManager.getExtraDimIntensity(ctx)}%")
+        rootView.findViewById<TextView>(R.id.tvCatThemeLightSummary)?.text = themeParts.joinToString(" • ")
+
+        // 2. Text & Font
+        val font = SettingsManager.getFontFamily(ctx)
+        val sizeSp = SettingsManager.getFontSize(ctx).toInt()
+        val alignLabel = when (SettingsManager.getTextAlignment(ctx)) {
+            "left" -> "слева"
+            "center" -> "центр"
+            "right" -> "справа"
+            else -> "по ширине"
+        }
+        rootView.findViewById<TextView>(R.id.tvCatTypographySummary)?.text = "$font • $sizeSp sp • $alignLabel"
+        rootView.findViewById<TextView>(R.id.tvQuickFontSize)?.text = "$sizeSp"
+
+        // 3. Layout & Page
+        val lineSpacing = String.format(java.util.Locale.US, "%.1f", SettingsManager.getLineSpacing(ctx))
+        val margins = SettingsManager.getSideMarginsDp(ctx)
+        val layoutParts = mutableListOf("интервал $lineSpacing", "поля $margins dp")
+        if (SettingsManager.isHyphenationEnabled(ctx)) layoutParts.add("переносы")
+        rootView.findViewById<TextView>(R.id.tvCatLayoutSummary)?.text = layoutParts.joinToString(" • ")
+
+        // 4. Reading & Status
+        val wpm = ReadingTimeEstimator.charsPerMinuteToWpm(SettingsManager.getReadingCharsPerMinute(ctx))
+        val readingParts = mutableListOf(
+            if (SettingsManager.isStatusBarEnabled(ctx)) "строка вкл." else "строка выкл.",
+            "~$wpm сл/мин"
+        )
+        if (SettingsManager.isAutoScrollEnabled(ctx)) readingParts.add("автолист.")
+        rootView.findViewById<TextView>(R.id.tvCatReadingSummary)?.text = readingParts.joinToString(" • ")
+
+        // 5. Audio (TTS) & Sleep
+        val rate = ReaderTtsManager.formatSpeedLabel(SettingsManager.getTtsSpeechRate(ctx))
+        val sleepText = if (SettingsManager.isSleepTimerEnabled(ctx)) {
+            "таймер ${SettingsManager.getSleepTimerDuration(ctx).coerceAtLeast(5)} мин"
+        } else {
+            "таймер выкл."
+        }
+        val audioParts = mutableListOf("TTS $rate", sleepText)
+        if (SettingsManager.isTtsStopAtChapterEndEnabled(ctx)) audioParts.add("до главы")
+        rootView.findViewById<TextView>(R.id.tvCatAudioSleepSummary)?.text = audioParts.joinToString(" • ")
     }
 
     private fun applyThemeColors(themeKey: String, rootView: View) {
@@ -886,11 +1052,63 @@ class SettingsBottomSheet : DialogFragment() {
             cardRoot.addView(waveBg, 0)
         }
 
-        // Quick-access cards background morphing
-        val cardBedtime = rootView.findViewById<androidx.cardview.widget.CardView>(R.id.cardBedtimeMode)
-        cardBedtime?.setCardBackgroundColor(itemBgColor)
-        rootView.findViewById<androidx.cardview.widget.CardView>(R.id.cardReadingInfo)?.setCardBackgroundColor(itemBgColor)
-        rootView.findViewById<androidx.cardview.widget.CardView>(R.id.cardTtsSleepControls)?.setCardBackgroundColor(itemBgColor)
+        // Quick-access & category cards background morphing
+        listOf(
+            R.id.cardQuickControls,
+            R.id.catThemeLight,
+            R.id.catTypography,
+            R.id.catLayout,
+            R.id.catReading,
+            R.id.catAudioSleep,
+            R.id.cardBedtimeMode,
+            R.id.cardReadingInfo,
+            R.id.cardTtsSleepControls
+        ).forEach { id ->
+            rootView.findViewById<androidx.cardview.widget.CardView>(id)?.setCardBackgroundColor(itemBgColor)
+        }
+        val badgeBg: () -> GradientDrawable = {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 10f * resources.displayMetrics.density
+                setColor(cardBgColor)
+                setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), dividerColor)
+            }
+        }
+        listOf(
+            R.id.badgeCatThemeLight,
+            R.id.badgeCatTypography,
+            R.id.badgeCatLayout,
+            R.id.badgeCatReading,
+            R.id.badgeCatAudioSleep
+        ).forEach { id ->
+            rootView.findViewById<FrameLayout>(id)?.background = badgeBg()
+        }
+        listOf(
+            R.id.ivCatThemeLight,
+            R.id.ivCatLayout,
+            R.id.ivCatReading,
+            R.id.ivCatAudioSleep
+        ).forEach { id ->
+            rootView.findViewById<ImageView>(id)?.imageTintList = ColorStateList.valueOf(accentColor)
+        }
+        rootView.findViewById<TextView>(R.id.tvCatTypographyIcon)?.setTextColor(accentColor)
+        val quickBtnBg: () -> GradientDrawable = {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 8f * resources.displayMetrics.density
+                setColor(cardBgColor)
+                setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), dividerColor)
+            }
+        }
+        rootView.findViewById<TextView>(R.id.btnQuickFontMinus)?.apply {
+            background = quickBtnBg()
+            setTextColor(textPrimaryColor)
+        }
+        rootView.findViewById<TextView>(R.id.btnQuickFontPlus)?.apply {
+            background = quickBtnBg()
+            setTextColor(textPrimaryColor)
+        }
+        rootView.findViewById<TextView>(R.id.tvQuickFontSize)?.setTextColor(accentColor)
         rootView.findViewById<TextView>(R.id.btnResetReadingPace)?.apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -902,84 +1120,114 @@ class SettingsBottomSheet : DialogFragment() {
         }
 
         // 2. Primary Titles and Text Values
-        rootView.findViewById<TextView>(R.id.tvSettingsTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvFontSizeValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvFontWeightValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvSleepTimerTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvSleepTimerValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvShakeToExtendTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvBedtimeTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvHapticFeedbackTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvSilentModeTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvStatusBarTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoBrightnessTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvExtraDimTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvExtraDimIntensityValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvLineSpacingValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvSideMarginsValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvParagraphIndentValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvLetterSpacingValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvWordSpacingValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvHyphenationTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoScrollTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoScrollSpeedValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsSpeedValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsPitchValue)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsHighlightTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvCardReadingInfoTitle)?.setTextColor(textPrimaryColor)
+        listOf(
+            R.id.tvSettingsTitle,
+            R.id.tvCatThemeLightTitle,
+            R.id.tvCatTypographyTitle,
+            R.id.tvCatLayoutTitle,
+            R.id.tvCatReadingTitle,
+            R.id.tvCatAudioSleepTitle,
+            R.id.tvFontSizeValue,
+            R.id.tvFontWeightValue,
+            R.id.tvSleepTimerTitle,
+            R.id.tvSleepTimerValue,
+            R.id.tvShakeToExtendTitle,
+            R.id.tvBedtimeTitle,
+            R.id.tvHapticFeedbackTitle,
+            R.id.tvSilentModeTitle,
+            R.id.tvAutoBrightnessTitle,
+            R.id.tvExtraDimTitle,
+            R.id.tvExtraDimIntensityValue,
+            R.id.tvLineSpacingValue,
+            R.id.tvSideMarginsValue,
+            R.id.tvParagraphIndentValue,
+            R.id.tvLetterSpacingValue,
+            R.id.tvWordSpacingValue,
+            R.id.tvHyphenationTitle,
+            R.id.tvAutoScrollTitle,
+            R.id.tvAutoScrollSpeedValue,
+            R.id.tvTtsSpeedValue,
+            R.id.tvTtsPitchValue,
+            R.id.tvTtsHighlightTitle,
+            R.id.tvCardReadingInfoTitle,
+            R.id.tvStatusBarQuickTitle,
+            R.id.tvStatusBarTimeLeftTitle,
+            R.id.tvCardTtsSleepTitle,
+            R.id.tvTtsFadeOutTitle,
+            R.id.tvTtsStopChapterEndTitle
+        ).forEach { id ->
+            rootView.findViewById<TextView>(id)?.setTextColor(textPrimaryColor)
+        }
         rootView.findViewById<TextView>(R.id.tvReadingPaceValue)?.setTextColor(accentColor)
-        rootView.findViewById<TextView>(R.id.tvStatusBarQuickTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvStatusBarTimeLeftTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvCardTtsSleepTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsFadeOutTitle)?.setTextColor(textPrimaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsStopChapterEndTitle)?.setTextColor(textPrimaryColor)
 
-        // 3. Secondary Labels and Descriptions
-        rootView.findViewById<TextView>(R.id.tvColorSchemeLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvFontLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvFontSizeLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvFontWeightLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvThemeLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvAnimationLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvAlignmentLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoBrightnessDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvExtraDimDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvExtraDimIntensityLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvLineSpacingLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvSideMarginsLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvParagraphIndentLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvLetterSpacingLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvWordSpacingLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvHyphenationDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoScrollDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvAutoScrollSpeedLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvSleepTimerDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvSleepTimerDurationLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvShakeToExtendDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvBedtimeDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvHapticFeedbackDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvSilentModeDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvStatusBarDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvStatusBarTimeLeftDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsSectionLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsVoiceLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsSpeedLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsPitchLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsHighlightDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsHighlightColorLabel)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsFadeOutDesc)?.setTextColor(textSecondaryColor)
-        rootView.findViewById<TextView>(R.id.tvTtsStopChapterEndDesc)?.setTextColor(textSecondaryColor)
+        // 3. Secondary Labels, Summaries, Chevrons and Descriptions
+        listOf(
+            R.id.tvCatThemeLightSummary,
+            R.id.tvCatTypographySummary,
+            R.id.tvCatLayoutSummary,
+            R.id.tvCatReadingSummary,
+            R.id.tvCatAudioSleepSummary,
+            R.id.tvCatThemeLightChevron,
+            R.id.tvCatTypographyChevron,
+            R.id.tvCatLayoutChevron,
+            R.id.tvCatReadingChevron,
+            R.id.tvCatAudioSleepChevron,
+            R.id.tvFontLabel,
+            R.id.tvFontSizeLabel,
+            R.id.tvFontWeightLabel,
+            R.id.tvThemeLabel,
+            R.id.tvAnimationLabel,
+            R.id.tvAlignmentLabel,
+            R.id.tvAutoBrightnessDesc,
+            R.id.tvExtraDimDesc,
+            R.id.tvExtraDimIntensityLabel,
+            R.id.tvLineSpacingLabel,
+            R.id.tvSideMarginsLabel,
+            R.id.tvParagraphIndentLabel,
+            R.id.tvLetterSpacingLabel,
+            R.id.tvWordSpacingLabel,
+            R.id.tvHyphenationDesc,
+            R.id.tvAutoScrollDesc,
+            R.id.tvAutoScrollSpeedLabel,
+            R.id.tvSleepTimerSectionLabel,
+            R.id.tvSleepTimerDesc,
+            R.id.tvSleepTimerDurationLabel,
+            R.id.tvShakeToExtendDesc,
+            R.id.tvBedtimeDesc,
+            R.id.tvHapticFeedbackDesc,
+            R.id.tvSilentModeDesc,
+            R.id.tvStatusBarTimeLeftDesc,
+            R.id.tvTtsSectionLabel,
+            R.id.tvTtsVoiceLabel,
+            R.id.tvTtsSpeedLabel,
+            R.id.tvTtsPitchLabel,
+            R.id.tvTtsHighlightDesc,
+            R.id.tvTtsHighlightColorLabel,
+            R.id.tvTtsFadeOutDesc,
+            R.id.tvTtsStopChapterEndDesc
+        ).forEach { id ->
+            rootView.findViewById<TextView>(id)?.setTextColor(textSecondaryColor)
+        }
 
         // 4. Content Dividers
-        rootView.findViewById<View>(R.id.dividerTop)?.setBackgroundColor(dividerColor)
-        rootView.findViewById<View>(R.id.dividerMiddle)?.setBackgroundColor(dividerColor)
-        rootView.findViewById<View>(R.id.dividerTts)?.setBackgroundColor(dividerColor)
-        rootView.findViewById<View>(R.id.dividerReadingInfoCard)?.setBackgroundColor(dividerColor)
-        rootView.findViewById<View>(R.id.dividerTtsSleepCard)?.setBackgroundColor(dividerColor)
+        listOf(
+            R.id.dividerTop,
+            R.id.dividerThemeLight,
+            R.id.dividerLayoutAnim,
+            R.id.dividerReadingInfoCard,
+            R.id.dividerReadingMisc,
+            R.id.dividerTtsSleepCard,
+            R.id.dividerSleepTimer
+        ).forEach { id ->
+            rootView.findViewById<View>(id)?.setBackgroundColor(dividerColor)
+        }
 
         // 5. Navigation/Close image button tinting
-        val btnClose = rootView.findViewById<ImageButton>(R.id.btnClose)
-        btnClose?.imageTintList = ColorStateList.valueOf(textPrimaryColor)
+        rootView.findViewById<ImageButton>(R.id.btnBack)?.imageTintList = ColorStateList.valueOf(textPrimaryColor)
+        rootView.findViewById<ImageButton>(R.id.btnClose)?.imageTintList = ColorStateList.valueOf(textPrimaryColor)
+
+        // Refresh category summaries whenever theme changes
+        updateCategorySummaries(rootView)
 
         // 6. Font size, font weight & line spacing SeekBars coloring
         val seekBarFontSize = rootView.findViewById<SeekBar>(R.id.seekBarFontSize)
@@ -1043,7 +1291,6 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.switchSleepTimer,
             R.id.switchShakeToExtend,
             R.id.switchHapticFeedback,
-            R.id.switchStatusBar,
             R.id.switchStatusBarQuick,
             R.id.switchStatusBarTimeLeft,
             R.id.switchSilentMode,
@@ -1179,17 +1426,20 @@ class SettingsBottomSheet : DialogFragment() {
         super.onStart()
         dialog?.window?.let { window ->
             val metrics = resources.displayMetrics
-            
-            // Width: 55% of screen size, height: wrap content but maximum 40% of screen height
-            val width = (metrics.widthPixels * 0.55).toInt().coerceAtLeast(300)
+            val density = metrics.density
+            val maxAllowed = (metrics.widthPixels - (24 * density).toInt()).coerceAtLeast(260)
+            val width = (metrics.widthPixels * 0.72)
+                .toInt()
+                .coerceIn((280 * density).toInt().coerceAtMost(maxAllowed), (360 * density).toInt())
+                .coerceAtMost(maxAllowed)
 
             window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
             window.setGravity(Gravity.TOP or Gravity.END)
 
             // Layout parameter offsets
             val params = window.attributes
-            params.x = 24  // margin from right edge
-            params.y = 120 // margin from top edge (to avoid overlap with action bar/cutouts)
+            params.x = (12 * density).toInt()
+            params.y = (60 * density).toInt()
             window.attributes = params
 
             // Apply custom enter/exit slide animations from top-right

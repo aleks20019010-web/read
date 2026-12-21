@@ -235,4 +235,13 @@
     <string name="tts_fade_out_desc">Senkt Lautstärke in den letzten 60 s des Timers</string>
     <string name="tts_stop_chapter_end_title">Stopp am Kapitelende</string>
     <string name="tts_stop_chapter_end_desc">Pausiert Vorlesen vor dem nächsten Kapitel</string>
+
+    <!-- Reader Settings Categories -->
+    <string name="bs_cat_theme_light">Design &amp; Licht</string>
+    <string name="bs_cat_typography">Text &amp; Schrift</string>
+    <string name="bs_cat_layout">Layout &amp; Seite</string>
+    <string name="bs_cat_reading">Lesen &amp; Status</string>
+    <string name="bs_cat_audio_sleep">Audio &amp; Schlaf</string>
+    <string name="bs_section_sleep_timer">Schlaftimer</string>
+    <string name="bs_back">Zurück</string>
 </resources>

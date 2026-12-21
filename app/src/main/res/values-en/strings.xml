@@ -250,4 +250,13 @@
     <string name="tts_fade_out_desc">Lowers volume over last 60 s of sleep timer</string>
     <string name="tts_stop_chapter_end_title">Stop at end of chapter</string>
     <string name="tts_stop_chapter_end_desc">Auto-pause narration before the next chapter</string>
+
+    <!-- Reader Settings Categories -->
+    <string name="bs_cat_theme_light">Theme &amp; light</string>
+    <string name="bs_cat_typography">Text &amp; font</string>
+    <string name="bs_cat_layout">Layout &amp; page</string>
+    <string name="bs_cat_reading">Reading &amp; status</string>
+    <string name="bs_cat_audio_sleep">Audio &amp; sleep</string>
+    <string name="bs_section_sleep_timer">Sleep timer</string>
+    <string name="bs_back">Back</string>
 </resources>

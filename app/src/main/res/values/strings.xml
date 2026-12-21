@@ -299,4 +299,13 @@
     <string name="tts_fade_out_desc">Снижает громкость за 60 с до таймера сна</string>
     <string name="tts_stop_chapter_end_title">Стоп по концу главы</string>
     <string name="tts_stop_chapter_end_desc">Пауза озвучки на границе следующей главы</string>
+
+    <!-- Reader Settings Categories -->
+    <string name="bs_cat_theme_light">Тема и свет</string>
+    <string name="bs_cat_typography">Текст и шрифт</string>
+    <string name="bs_cat_layout">Вёрстка и страница</string>
+    <string name="bs_cat_reading">Чтение и статус</string>
+    <string name="bs_cat_audio_sleep">Озвучка и сон</string>
+    <string name="bs_section_sleep_timer">Таймер сна</string>
+    <string name="bs_back">Назад</string>
 </resources>
