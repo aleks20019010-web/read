@@ -317,4 +317,49 @@
     <string name="batch_status_reading_desc">Mark books as started and move to Reading</string>
     <string name="batch_status_finished_desc">Set progress to 100% and move to Finished</string>
     <string name="batch_status_unread_desc">Reset reading position back to 0%</string>
+
+    <!-- OPDS Catalogs -->
+    <string name="drawer_opds">Network Catalogs (OPDS)</string>
+    <string name="opds_title">Network Catalogs</string>
+    <string name="opds_catalogs_subtitle">Pick a library or add your own OPDS server (e.g. Calibre)</string>
+    <string name="opds_add_catalog">Add catalog</string>
+    <string name="opds_edit_catalog">Edit catalog</string>
+    <string name="opds_field_name">Name</string>
+    <string name="opds_field_url">Catalog URL</string>
+    <string name="opds_field_username">Username (optional)</string>
+    <string name="opds_field_password">Password (optional)</string>
+    <string name="opds_search_hint">Search catalog…</string>
+    <string name="opds_search_results">Search</string>
+    <string name="opds_loading">Loading catalog…</string>
+    <string name="opds_load_error">Failed to load catalog</string>
+    <string name="opds_retry">Retry</string>
+    <string name="opds_empty_feed">No books in this section</string>
+    <string name="opds_load_more">Load more</string>
+    <string name="opds_downloading">Downloading book…</string>
+    <string name="opds_downloading_pct">Downloading: %1$d%%</string>
+    <string name="opds_download_format">Download %1$s</string>
+    <string name="opds_downloaded_ready">Book added to your library</string>
+    <string name="opds_already_in_library">Book is already in your library</string>
+    <string name="opds_download_error">Failed to download book</string>
+    <string name="opds_read_now">Read now</string>
+
+    <!-- Reader Tap-Zone Schemes -->
+    <string name="bs_tap_zone_scheme">Tap-zone layout</string>
+    <string name="tap_zone_classic">Classic (edges &amp; center)</string>
+    <string name="tap_zone_classic_desc">Left edge goes back, right goes forward, center toggles menu</string>
+    <string name="tap_zone_one_hand">One-handed (right &amp; bottom next)</string>
+    <string name="tap_zone_one_hand_desc">Bottom and right zones turn forward, top-left goes back</string>
+    <string name="tap_zone_next_everywhere">Forward everywhere except left edge</string>
+    <string name="tap_zone_next_everywhere_desc">Narrow left strip goes back, center toggles menu, rest goes forward</string>
+    <string name="tap_zone_disabled">Swipes only (disable edge taps)</string>
+    <string name="tap_zone_disabled_desc">Center tap toggles menu; edges do not turn pages</string>
+
+    <!-- Recommendations -->
+    <string name="drawer_recommended">Recommended</string>
+    <string name="recommended_title">Recommended</string>
+    <string name="recommended_empty_title">No books to recommend yet</string>
+    <string name="recommended_empty_subtitle">Add unread books to your library or finish a few reads for personalized picks.</string>
+    <string name="recommended_open_library">Open library</string>
+    <string name="recommended_untitled">Untitled</string>
+    <string name="recommended_unknown_author">Unknown author</string>
 </resources>

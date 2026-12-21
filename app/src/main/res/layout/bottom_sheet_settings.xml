@@ -693,8 +693,10 @@
                             android:id="@+id/spinnerTheme"
                             style="@style/CompactSpinnerStyle"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:background="@drawable/spinner_dropdown_bg" />
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
                     </LinearLayout>
 
                     <View
@@ -902,8 +904,10 @@
                             android:id="@+id/spinnerFont"
                             style="@style/CompactSpinnerStyle"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:background="@drawable/spinner_dropdown_bg" />
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
                     </LinearLayout>
 
                     <!-- Font Size -->
@@ -997,8 +1001,10 @@
                             android:id="@+id/spinnerAlignment"
                             style="@style/CompactSpinnerStyle"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:background="@drawable/spinner_dropdown_bg" />
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -1256,8 +1262,10 @@
                             android:id="@+id/spinnerAnimation"
                             style="@style/CompactSpinnerStyle"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:background="@drawable/spinner_dropdown_bg" />
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -1573,6 +1581,47 @@
                     </RelativeLayout>
 
                     <View
+                        android:id="@+id/dividerReadingTapZones"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="8dp"
+                        android:background="@color/divider" />
+
+                    <!-- Tap Zone Scheme Selector -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvTapZoneLabel"
+                            style="@style/SettingsLabelStyle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:text="@string/bs_tap_zone_scheme" />
+
+                        <Spinner
+                            android:id="@+id/spinnerTapZoneScheme"
+                            style="@style/CompactSpinnerStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
+
+                        <TextView
+                            android:id="@+id/tvTapZoneDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            android:text="@string/tap_zone_classic_desc"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <View
                         android:id="@+id/dividerReadingMedia"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
@@ -1815,8 +1864,10 @@
                             android:id="@+id/spinnerTtsVoice"
                             style="@style/CompactSpinnerStyle"
                             android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:background="@drawable/spinner_dropdown_bg" />
+                            android:layout_height="42dp"
+                            android:background="@drawable/bg_glass_spinner"
+                            android:backgroundTint="@null"
+                            android:popupBackground="@drawable/bg_glass_dropdown_popup" />
                     </LinearLayout>
 
                     <!-- TTS Speech Rate SeekBar -->

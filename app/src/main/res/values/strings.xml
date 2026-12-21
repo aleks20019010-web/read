@@ -366,4 +366,49 @@
     <string name="batch_status_reading_desc">Отметить книги как начатые и перенести в «Читаю»</string>
     <string name="batch_status_finished_desc">Установить 100% прогресса и перенести в «Прочитано»</string>
     <string name="batch_status_unread_desc">Сбросить позицию чтения до 0%</string>
+
+    <!-- OPDS Catalogs -->
+    <string name="drawer_opds">Сетевые каталоги (OPDS)</string>
+    <string name="opds_title">Сетевые каталоги</string>
+    <string name="opds_catalogs_subtitle">Выберите библиотеку или добавьте свой OPDS-сервер (например, Calibre)</string>
+    <string name="opds_add_catalog">Добавить каталог</string>
+    <string name="opds_edit_catalog">Редактировать каталог</string>
+    <string name="opds_field_name">Название</string>
+    <string name="opds_field_url">URL каталога</string>
+    <string name="opds_field_username">Логин (необязательно)</string>
+    <string name="opds_field_password">Пароль (необязательно)</string>
+    <string name="opds_search_hint">Поиск по каталогу…</string>
+    <string name="opds_search_results">Поиск</string>
+    <string name="opds_loading">Загрузка каталога…</string>
+    <string name="opds_load_error">Не удалось загрузить каталог</string>
+    <string name="opds_retry">Повторить</string>
+    <string name="opds_empty_feed">В этом разделе пока нет книг</string>
+    <string name="opds_load_more">Загрузить ещё</string>
+    <string name="opds_downloading">Скачивание книги…</string>
+    <string name="opds_downloading_pct">Скачивание: %1$d%%</string>
+    <string name="opds_download_format">Скачать %1$s</string>
+    <string name="opds_downloaded_ready">Книга добавлена в библиотеку</string>
+    <string name="opds_already_in_library">Книга уже есть в библиотеке</string>
+    <string name="opds_download_error">Не удалось скачать книгу</string>
+    <string name="opds_read_now">Читать</string>
+
+    <!-- Reader Tap-Zone Schemes -->
+    <string name="bs_tap_zone_scheme">Схема тап-зон</string>
+    <string name="tap_zone_classic">Классическая (края и центр)</string>
+    <string name="tap_zone_classic_desc">Слева — назад, справа — вперёд, центр — меню</string>
+    <string name="tap_zone_one_hand">Одной рукой (справа и низ — вперёд)</string>
+    <string name="tap_zone_one_hand_desc">Нижняя и правая области листают вперёд, верх-лево — назад</string>
+    <string name="tap_zone_next_everywhere">Вперёд везде, кроме левого края</string>
+    <string name="tap_zone_next_everywhere_desc">Узкая левая полоса — назад, центр — меню, остальное — вперёд</string>
+    <string name="tap_zone_disabled">Только свайпы (без тапов по краям)</string>
+    <string name="tap_zone_disabled_desc">Тап по центру открывает меню, края не листают страницы</string>
+
+    <!-- Recommendations -->
+    <string name="drawer_recommended">Рекомендовано</string>
+    <string name="recommended_title">Рекомендовано</string>
+    <string name="recommended_empty_title">Пока нет книг для рекомендаций</string>
+    <string name="recommended_empty_subtitle">Добавьте непрочитанные книги в библиотеку или прочтите несколько книг для точного подбора.</string>
+    <string name="recommended_open_library">Перейти в библиотеку</string>
+    <string name="recommended_untitled">Без названия</string>
+    <string name="recommended_unknown_author">Неизвестный автор</string>
 </resources>

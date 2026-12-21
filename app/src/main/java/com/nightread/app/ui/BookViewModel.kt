@@ -11,7 +11,9 @@ import com.nightread.app.data.BookDao
 import com.nightread.app.data.BookDeduplicator
 import com.nightread.app.data.BookEntity
 import com.nightread.app.data.BookReadingStatus
+import com.nightread.app.data.BookRecommendationEngine
 import com.nightread.app.data.BookShelvesHelper
+import com.nightread.app.data.RecommendationSignalStore
 import com.nightread.app.data.SafeProgressManager
 import com.nightread.app.data.SettingsManager
 import com.nightread.app.scanner.LibraryScanner
@@ -22,9 +24,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -53,6 +61,74 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         get() = NewBookScanState.state.value.status
 
     val allBooks: Flow<List<BookEntity>> = bookDao.getAllBooks()
+
+    private val notesCountByBookFlow: Flow<Map<String, Int>> = database.noteDao()
+        .getAllNotes()
+        .map { notes ->
+            val counts = HashMap<String, Int>()
+            for (note in notes) {
+                counts[note.bookId] = (counts[note.bookId] ?: 0) + 1
+            }
+            counts
+        }
+        .distinctUntilChanged()
+
+    val recommendationSnapshot: StateFlow<BookRecommendationEngine.RecommendationSnapshot> = combine(
+        allBooks.distinctUntilChanged { oldList, newList ->
+            recommendationSignature(oldList) == recommendationSignature(newList)
+        },
+        notesCountByBookFlow,
+        RecommendationSignalStore.signalVersion
+    ) { books, notesCounts, _ ->
+        val signals = RecommendationSignalStore.getSnapshot(getApplication())
+        BookRecommendationEngine.buildSnapshot(
+            allBooks = books,
+            notesCountByBookId = notesCounts,
+            signals = signals
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = BookRecommendationEngine.RecommendationSnapshot.EMPTY
+        )
+
+    val recommendedBooks: StateFlow<List<BookEntity>> = recommendationSnapshot
+        .map { it.drawerRecommendations }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = emptyList()
+        )
+
+    fun recordRecommendationExposure(topSha1s: List<String>) {
+        if (topSha1s.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            RecommendationSignalStore.recordTopExposures(getApplication(), topSha1s)
+        }
+    }
+
+    private fun recommendationSignature(books: List<BookEntity>): Int {
+        var h = books.size
+        for (b in books) {
+            h = 31 * h + b.sha1.hashCode()
+            h = 31 * h + b.title.hashCode()
+            h = 31 * h + (b.author?.hashCode() ?: 0)
+            h = 31 * h + (b.annotation?.hashCode() ?: 0)
+            h = 31 * h + (b.summary?.hashCode() ?: 0)
+            h = 31 * h + (b.series?.hashCode() ?: 0)
+            h = 31 * h + (b.seriesIndex ?: 0)
+            h = 31 * h + b.category.hashCode()
+            h = 31 * h + (b.language?.hashCode() ?: 0)
+            h = 31 * h + if (b.isFavorite) 1 else 0
+            h = 31 * h + if (b.isWantToRead) 1 else 0
+            h = 31 * h + b.currentProgressChar
+            h = 31 * h + b.totalCharacters
+            h = 31 * h + (b.lastReadTime xor (b.lastReadTime ushr 32)).toInt()
+        }
+        return h
+    }
 
     val searchedBooks: Flow<List<BookEntity>> = _searchQuery.flatMapLatest { query ->
         if (query.isBlank()) {
@@ -97,6 +173,7 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openBook(book: BookEntity, context: Context? = null) {
+        RecommendationSignalStore.recordBookOpened(getApplication(), book.sha1)
         if (context == null) return
         val intent = android.content.Intent(context, BookDetailActivity::class.java).apply {
             putExtra("BOOK_SHA1", book.sha1)

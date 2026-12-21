@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -133,13 +132,11 @@ class SettingsBottomSheet : DialogFragment() {
                 }
             }
         }
-        val fontAdapter = SettingsSpinnerAdapter(context, fontOptions) { item ->
-            resolvePreviewTypeface(item)
-        }.apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
-        }
-        fontAdapter.spinnerRef = spinnerFont
-        spinnerFont.adapter = fontAdapter
+        val fontAdapter = GlassSpinnerAdapter.attach(
+            spinner = spinnerFont,
+            items = fontOptions,
+            typefaceProvider = { item -> resolvePreviewTypeface(item) }
+        )
         
         val currentFont = SettingsManager.getFontFamily(context)
         val fontIdx = fontOptions.indexOf(currentFont).coerceAtLeast(0)
@@ -291,15 +288,11 @@ class SettingsBottomSheet : DialogFragment() {
             "sepia_contrast" to Color.parseColor("#E8D8B5"),
             "amoled" to Color.parseColor("#000000")
         )
-        val themeAdapter = SettingsSpinnerAdapter(
-            context = context,
-            objects = themeDisplayNames,
+        val themeAdapter = GlassSpinnerAdapter.attach(
+            spinner = spinnerTheme,
+            items = themeDisplayNames,
             swatchColorProvider = { pos -> themeSwatches[themeKeys.getOrNull(pos)] }
-        ).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
-            spinnerRef = spinnerTheme
-        }
-        spinnerTheme.adapter = themeAdapter
+        )
         
         val currentTheme = SettingsManager.getReadingTheme(context)
         val themeIdx = themeKeys.indexOf(currentTheme).coerceAtLeast(0)
@@ -331,11 +324,7 @@ class SettingsBottomSheet : DialogFragment() {
         )
         val animDisplayNames = animKeys.map { animNames[it] ?: it }
         val spinnerAnimation = view.findViewById<Spinner>(R.id.spinnerAnimation)
-        val animAdapter = SettingsSpinnerAdapter(context, animDisplayNames).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
-        }
-        animAdapter.spinnerRef = spinnerAnimation
-        spinnerAnimation.adapter = animAdapter
+        GlassSpinnerAdapter.attach(spinnerAnimation, animDisplayNames)
 
         val currentAnim = SettingsManager.getPageAnimation(context)
         val animIdx = animKeys.indexOf(currentAnim).coerceAtLeast(0)
@@ -360,11 +349,7 @@ class SettingsBottomSheet : DialogFragment() {
         )
         val alignDisplayNames = alignKeys.map { alignNames[it] ?: it }
         val spinnerAlignment = view.findViewById<Spinner>(R.id.spinnerAlignment)
-        val alignAdapter = SettingsSpinnerAdapter(context, alignDisplayNames).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
-            spinnerRef = spinnerAlignment
-        }
-        spinnerAlignment.adapter = alignAdapter
+        GlassSpinnerAdapter.attach(spinnerAlignment, alignDisplayNames)
 
         val currentAlign = SettingsManager.getTextAlignment(context)
         val alignIdx = alignKeys.indexOf(currentAlign).coerceAtLeast(0)
@@ -787,6 +772,44 @@ class SettingsBottomSheet : DialogFragment() {
             }
         }
 
+        val tapZoneKeys = listOf(
+            SettingsManager.TAP_ZONE_CLASSIC,
+            SettingsManager.TAP_ZONE_ONE_HAND,
+            SettingsManager.TAP_ZONE_NEXT_EVERYWHERE,
+            SettingsManager.TAP_ZONE_DISABLED
+        )
+        val tapZoneLabels = listOf(
+            context.getString(R.string.tap_zone_classic),
+            context.getString(R.string.tap_zone_one_hand),
+            context.getString(R.string.tap_zone_next_everywhere),
+            context.getString(R.string.tap_zone_disabled)
+        )
+        val tapZoneDescs = listOf(
+            context.getString(R.string.tap_zone_classic_desc),
+            context.getString(R.string.tap_zone_one_hand_desc),
+            context.getString(R.string.tap_zone_next_everywhere_desc),
+            context.getString(R.string.tap_zone_disabled_desc)
+        )
+        val spinnerTapZone = view.findViewById<Spinner>(R.id.spinnerTapZoneScheme)
+        val tvTapZoneDesc = view.findViewById<TextView>(R.id.tvTapZoneDesc)
+        if (spinnerTapZone != null) {
+            GlassSpinnerAdapter.attach(spinnerTapZone, tapZoneLabels)
+            val savedTapZoneIdx = tapZoneKeys.indexOf(SettingsManager.getTapZoneScheme(context)).coerceAtLeast(0)
+            spinnerTapZone.setSelection(savedTapZoneIdx, false)
+            tvTapZoneDesc?.text = tapZoneDescs.getOrElse(savedTapZoneIdx) { "" }
+            spinnerTapZone.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, itemView: View?, position: Int, id: Long) {
+                    val key = tapZoneKeys.getOrElse(position) { SettingsManager.TAP_ZONE_CLASSIC }
+                    tvTapZoneDesc?.text = tapZoneDescs.getOrElse(position) { "" }
+                    if (key != SettingsManager.getTapZoneScheme(context)) {
+                        SettingsManager.setTapZoneScheme(context, key)
+                        updateCategorySummaries(view)
+                    }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+
 
 
         // 11. TTS Settings (Voice, Speed, Pitch, Highlight Toggle & Color)
@@ -794,11 +817,11 @@ class SettingsBottomSheet : DialogFragment() {
         val voiceNamesList = mutableListOf("")
         val voiceLabelsList = mutableListOf("По умолчанию")
         var isUpdatingVoiceSpinner = true
-        val voiceAdapter = SettingsSpinnerAdapter(context, voiceLabelsList).apply {
-            setDropDownViewResource(R.layout.spinner_dropdown_item)
-            spinnerRef = spinnerTtsVoice
+        val voiceAdapter = if (spinnerTtsVoice != null) {
+            GlassSpinnerAdapter.attach(spinnerTtsVoice, voiceLabelsList)
+        } else {
+            GlassSpinnerAdapter(context, voiceLabelsList)
         }
-        spinnerTtsVoice?.adapter = voiceAdapter
         spinnerTtsVoice?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, itemView: View?, position: Int, id: Long) {
                 if (isUpdatingVoiceSpinner) return
@@ -1021,7 +1044,11 @@ class SettingsBottomSheet : DialogFragment() {
             "~$wpm сл/мин"
         )
         if (SettingsManager.isAutoScrollEnabled(ctx)) readingParts.add("автолист.")
-        if (SettingsManager.isFootnotePopupEnabled(ctx) && readingParts.size < 3) readingParts.add("сноски")
+        if (SettingsManager.getTapZoneScheme(ctx) != SettingsManager.TAP_ZONE_CLASSIC && readingParts.size < 3) {
+            readingParts.add("тап-зоны")
+        } else if (SettingsManager.isFootnotePopupEnabled(ctx) && readingParts.size < 3) {
+            readingParts.add("сноски")
+        }
         rootView.findViewById<TextView>(R.id.tvCatReadingSummary)?.text = readingParts.joinToString(" • ")
 
         // 5. Audio (TTS) & Sleep
@@ -1225,6 +1252,8 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.tvTtsFadeOutDesc,
             R.id.tvTtsStopChapterEndDesc,
             R.id.tvReadingMediaSectionLabel,
+            R.id.tvTapZoneLabel,
+            R.id.tvTapZoneDesc,
             R.id.tvFootnotePopupDesc,
             R.id.tvImageZoomDesc
         ).forEach { id ->
@@ -1238,6 +1267,7 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.dividerLayoutAnim,
             R.id.dividerReadingInfoCard,
             R.id.dividerReadingMisc,
+            R.id.dividerReadingTapZones,
             R.id.dividerReadingMedia,
             R.id.dividerTtsSleepCard,
             R.id.dividerSleepTimer
@@ -1348,47 +1378,24 @@ class SettingsBottomSheet : DialogFragment() {
         ringSepia?.backgroundTintList = ColorStateList.valueOf(accentColor)
         ringDark?.backgroundTintList = ColorStateList.valueOf(accentColor)
 
-        // 9. Programmatic styled background drawable for the Spinners (clear XML tint + dark popup)
-        fun createSpinnerBg(): GradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 20f
-            setColor(itemBgColor)
-            setStroke(2, dividerColor)
-        }
-        listOf(R.id.spinnerFont, R.id.spinnerTheme, R.id.spinnerAnimation, R.id.spinnerAlignment, R.id.spinnerTtsVoice).forEach { id ->
-            rootView.findViewById<Spinner>(id)?.apply {
-                backgroundTintList = null
-                androidx.core.view.ViewCompat.setBackgroundTintList(this, null)
-                background = createSpinnerBg()
-                setPopupBackgroundDrawable(createSpinnerBg())
+        // 9. Frosted glass styling for all Spinners & popup menus (translucent glass instead of opaque dark boxes)
+        listOf(
+            R.id.spinnerFont,
+            R.id.spinnerTheme,
+            R.id.spinnerAnimation,
+            R.id.spinnerAlignment,
+            R.id.spinnerTapZoneScheme,
+            R.id.spinnerTtsVoice
+        ).forEach { id ->
+            rootView.findViewById<Spinner>(id)?.let { spinner ->
+                GlassSpinnerAdapter.applyGlassSpinnerStyle(spinner)
+                (spinner.adapter as? GlassSpinnerAdapter<*>)?.apply {
+                    textColor = textPrimaryColor
+                    activeAccentColor = accentColor
+                    notifyDataSetChanged()
+                }
             }
         }
-
-        // 9b. Update Spinner Adapters colors
-        val fontAdapter = rootView.findViewById<Spinner>(R.id.spinnerFont)?.adapter as? SettingsSpinnerAdapter<*>
-        fontAdapter?.textColor = textPrimaryColor
-        fontAdapter?.itemBgColor = itemBgColor
-        fontAdapter?.notifyDataSetChanged()
-        
-        val themeAdapter = rootView.findViewById<Spinner>(R.id.spinnerTheme)?.adapter as? SettingsSpinnerAdapter<*>
-        themeAdapter?.textColor = textPrimaryColor
-        themeAdapter?.itemBgColor = itemBgColor
-        themeAdapter?.notifyDataSetChanged()
-        
-        val animAdapter = rootView.findViewById<Spinner>(R.id.spinnerAnimation)?.adapter as? SettingsSpinnerAdapter<*>
-        animAdapter?.textColor = textPrimaryColor
-        animAdapter?.itemBgColor = itemBgColor
-        animAdapter?.notifyDataSetChanged()
-
-        val alignAdapter = rootView.findViewById<Spinner>(R.id.spinnerAlignment)?.adapter as? SettingsSpinnerAdapter<*>
-        alignAdapter?.textColor = textPrimaryColor
-        alignAdapter?.itemBgColor = itemBgColor
-        alignAdapter?.notifyDataSetChanged()
-
-        val ttsVoiceAdapter = rootView.findViewById<Spinner>(R.id.spinnerTtsVoice)?.adapter as? SettingsSpinnerAdapter<*>
-        ttsVoiceAdapter?.textColor = textPrimaryColor
-        ttsVoiceAdapter?.itemBgColor = itemBgColor
-        ttsVoiceAdapter?.notifyDataSetChanged()
 
         // 9c. TTS Highlight Color Swatches
         val activeTtsColor = SettingsManager.getTtsHighlightColor(context)
@@ -1469,66 +1476,6 @@ class SettingsBottomSheet : DialogFragment() {
 
             // Apply custom enter/exit slide animations from top-right
             window.setWindowAnimations(R.style.SettingsDialogAnimation)
-        }
-    }
-
-    private class SettingsSpinnerAdapter<T>(
-        context: android.content.Context,
-        objects: List<T>,
-        private val swatchColorProvider: ((Int) -> Int?)? = null,
-        private val typefaceProvider: ((T) -> android.graphics.Typeface?)? = null
-    ) : ArrayAdapter<T>(context, R.layout.spinner_item, objects) {
-        var textColor: Int = Color.parseColor("#F4F5F7")
-        var itemBgColor: Int = Color.parseColor("#1C2029")
-        var activeAccentColor: Int = Color.parseColor("#E5C07B")
-        var spinnerRef: Spinner? = null
-
-        private fun applySwatch(tv: TextView, position: Int) {
-            val color = swatchColorProvider?.invoke(position)
-            if (color != null) {
-                val density = tv.resources.displayMetrics.density
-                val sizePx = (14 * density).toInt()
-                val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
-                val dot = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setSize(sizePx, sizePx)
-                    setColor(color)
-                    setStroke(strokePx, Color.parseColor("#55FFFFFF"))
-                }
-                tv.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
-                tv.compoundDrawablePadding = (10 * density).toInt()
-            } else {
-                tv.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, null, null)
-            }
-        }
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = super.getView(position, convertView, parent)
-            if (view is TextView) {
-                view.setTextColor(textColor)
-                view.setBackgroundColor(Color.TRANSPARENT)
-                val baseTf = getItem(position)?.let { typefaceProvider?.invoke(it) } ?: android.graphics.Typeface.DEFAULT
-                view.typeface = baseTf
-                applySwatch(view, position)
-            }
-            return view
-        }
-
-        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = super.getDropDownView(position, convertView, parent)
-            if (view is TextView) {
-                val isSelected = spinnerRef?.selectedItemPosition == position
-                view.setTextColor(if (isSelected) activeAccentColor else textColor)
-                view.setBackgroundColor(itemBgColor)
-                val baseTf = getItem(position)?.let { typefaceProvider?.invoke(it) } ?: android.graphics.Typeface.DEFAULT
-                view.typeface = if (isSelected) {
-                    android.graphics.Typeface.create(baseTf, android.graphics.Typeface.BOLD)
-                } else {
-                    baseTf
-                }
-                applySwatch(view, position)
-            }
-            return view
         }
     }
 }

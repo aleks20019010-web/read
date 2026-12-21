@@ -301,6 +301,7 @@ fun ReaderComposeScreen(
     val isStatusBarShowTimeLeft = remember(settingsVersion, context) { SettingsManager.isStatusBarShowTimeLeftEnabled(context) }
     val isFootnotePopupEnabled = remember(settingsVersion, context) { SettingsManager.isFootnotePopupEnabled(context) }
     val isImageZoomEnabled = remember(settingsVersion, context) { SettingsManager.isImageZoomEnabled(context) }
+    val tapZoneScheme = remember(settingsVersion, context) { SettingsManager.getTapZoneScheme(context) }
     var readingCharsPerMinute by remember { mutableIntStateOf(SettingsManager.getReadingCharsPerMinute(context)) }
     LaunchedEffect(settingsVersion) {
         readingCharsPerMinute = SettingsManager.getReadingCharsPerMinute(context)
@@ -1319,6 +1320,7 @@ fun ReaderComposeScreen(
                                     },
                                     isFootnotePopupEnabled = isFootnotePopupEnabled,
                                     isImageZoomEnabled = isImageZoomEnabled,
+                                    tapZoneScheme = tapZoneScheme,
                                     onNoteClicked = { noteId ->
                                         if (isFootnotePopupEnabled) {
                                             val cleanId = noteId.trim().removePrefix("#").replace("'", "\\'")

@@ -602,6 +602,9 @@ class BookReaderActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         readingSessionStartMs = android.os.SystemClock.elapsedRealtime()
+        if (openedBookSha1.isNotEmpty()) {
+            com.nightread.app.data.RecommendationSignalStore.recordBookOpened(applicationContext, openedBookSha1)
+        }
     }
 
     override fun onPause() {
@@ -610,6 +613,13 @@ class BookReaderActivity : FragmentActivity() {
             val elapsedMs = android.os.SystemClock.elapsedRealtime() - readingSessionStartMs
             readingSessionStartMs = 0L
             com.nightread.app.data.ReadingStatsManager.recordReadingSession(applicationContext, elapsedMs)
+            if (openedBookSha1.isNotEmpty()) {
+                com.nightread.app.data.RecommendationSignalStore.recordBookReadingTime(
+                    applicationContext,
+                    openedBookSha1,
+                    elapsedMs
+                )
+            }
         }
         if (openedBookSha1.isNotEmpty()) {
             val sp = getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE)
@@ -647,6 +657,9 @@ class BookReaderActivity : FragmentActivity() {
                     timestamp = ts,
                     delaySeconds = 2L
                 )
+                if (totalPages > 0 && ((page + 1).toFloat() / totalPages.toFloat()) >= 0.80f) {
+                    com.nightread.app.service.SilentBookPrefetchWorker.scheduleNextSeriesVolumePrefetch(applicationContext)
+                }
             }
         }
     }

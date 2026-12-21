@@ -302,4 +302,49 @@
     <string name="batch_status_reading_desc">Bücher als begonnen markieren und nach „Lese gerade“ verschieben</string>
     <string name="batch_status_finished_desc">Fortschritt auf 100 % setzen und nach „Gelesen“ verschieben</string>
     <string name="batch_status_unread_desc">Leseposition auf 0 % zurücksetzen</string>
+
+    <!-- OPDS Catalogs -->
+    <string name="drawer_opds">Netzwerkkataloge (OPDS)</string>
+    <string name="opds_title">Netzwerkkataloge</string>
+    <string name="opds_catalogs_subtitle">Wählen Sie eine Bibliothek oder fügen Sie einen eigenen OPDS-Server hinzu</string>
+    <string name="opds_add_catalog">Katalog hinzufügen</string>
+    <string name="opds_edit_catalog">Katalog bearbeiten</string>
+    <string name="opds_field_name">Name</string>
+    <string name="opds_field_url">Katalog-URL</string>
+    <string name="opds_field_username">Benutzername (optional)</string>
+    <string name="opds_field_password">Passwort (optional)</string>
+    <string name="opds_search_hint">Im Katalog suchen…</string>
+    <string name="opds_search_results">Suche</string>
+    <string name="opds_loading">Katalog wird geladen…</string>
+    <string name="opds_load_error">Katalog konnte nicht geladen werden</string>
+    <string name="opds_retry">Wiederholen</string>
+    <string name="opds_empty_feed">Keine Bücher in diesem Bereich</string>
+    <string name="opds_load_more">Mehr laden</string>
+    <string name="opds_downloading">Buch wird heruntergeladen…</string>
+    <string name="opds_downloading_pct">Download: %1$d%%</string>
+    <string name="opds_download_format">%1$s herunterladen</string>
+    <string name="opds_downloaded_ready">Buch zur Bibliothek hinzugefügt</string>
+    <string name="opds_already_in_library">Das Buch ist bereits in der Bibliothek</string>
+    <string name="opds_download_error">Download fehlgeschlagen</string>
+    <string name="opds_read_now">Jetzt lesen</string>
+
+    <!-- Reader Tap-Zone Schemes -->
+    <string name="bs_tap_zone_scheme">Tippzonen-Schema</string>
+    <string name="tap_zone_classic">Klassisch (Ränder &amp; Mitte)</string>
+    <string name="tap_zone_classic_desc">Links blättert zurück, rechts vor, Mitte öffnet das Menü</string>
+    <string name="tap_zone_one_hand">Einhändig (rechts &amp; unten vor)</string>
+    <string name="tap_zone_one_hand_desc">Rechter und unterer Bereich blättern vor, oben links zurück</string>
+    <string name="tap_zone_next_everywhere">Überall vor außer linker Rand</string>
+    <string name="tap_zone_next_everywhere_desc">Schmaler linker Streifen zurück, Mitte Menü, sonst vor</string>
+    <string name="tap_zone_disabled">Nur Wischen (ohne Rand-Tippen)</string>
+    <string name="tap_zone_disabled_desc">Mitte öffnet Menü, Ränder blättern nicht versehentlich</string>
+
+    <!-- Recommendations -->
+    <string name="drawer_recommended">Empfohlen</string>
+    <string name="recommended_title">Empfohlen</string>
+    <string name="recommended_empty_title">Noch keine Empfehlungen verfügbar</string>
+    <string name="recommended_empty_subtitle">Füge ungelesene Bücher hinzu oder lies ein paar Bücher zu Ende, um passende Vorschläge zu erhalten.</string>
+    <string name="recommended_open_library">Zur Bibliothek</string>
+    <string name="recommended_untitled">Ohne Titel</string>
+    <string name="recommended_unknown_author">Unbekannter Autor</string>
 </resources>

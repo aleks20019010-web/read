@@ -65,6 +65,12 @@ object SettingsManager {
     const val KEY_IMAGE_ZOOM_ENABLED = "image_zoom_enabled"
     const val KEY_LIBRARY_GROUP_SERIES = "library_group_series"
     const val KEY_LIBRARY_GRID_VIEW = "library_grid_view"
+    const val KEY_TAP_ZONE_SCHEME = "reader_tap_zone_scheme"
+
+    const val TAP_ZONE_CLASSIC = "classic"
+    const val TAP_ZONE_ONE_HAND = "one_hand"
+    const val TAP_ZONE_NEXT_EVERYWHERE = "next_everywhere"
+    const val TAP_ZONE_DISABLED = "disabled"
 
     const val SORT_TITLE_ASC = "TITLE_ASC"
     const val SORT_TITLE_DESC = "TITLE_DESC"
@@ -136,6 +142,7 @@ object SettingsManager {
     private var cachedImageZoomEnabled: Boolean? = null
     private var cachedLibraryGroupSeries: Boolean? = null
     private var cachedLibraryGridView: Boolean? = null
+    private var cachedTapZoneScheme: String? = null
 
     private fun getPrefs(context: Context): SharedPreferences {
         if (prefs == null) {
@@ -995,6 +1002,24 @@ object SettingsManager {
         if (cachedImageZoomEnabled == enabled) return
         cachedImageZoomEnabled = enabled
         getPrefs(context).edit().putBoolean(KEY_IMAGE_ZOOM_ENABLED, enabled).apply()
+        notifyChanged()
+    }
+
+    fun getTapZoneScheme(context: Context): String {
+        if (cachedTapZoneScheme == null) {
+            cachedTapZoneScheme = getPrefs(context).getString(KEY_TAP_ZONE_SCHEME, TAP_ZONE_CLASSIC) ?: TAP_ZONE_CLASSIC
+        }
+        return cachedTapZoneScheme ?: TAP_ZONE_CLASSIC
+    }
+
+    fun setTapZoneScheme(context: Context, scheme: String) {
+        val normalized = when (scheme) {
+            TAP_ZONE_ONE_HAND, TAP_ZONE_NEXT_EVERYWHERE, TAP_ZONE_DISABLED -> scheme
+            else -> TAP_ZONE_CLASSIC
+        }
+        if (cachedTapZoneScheme == normalized) return
+        cachedTapZoneScheme = normalized
+        getPrefs(context).edit().putString(KEY_TAP_ZONE_SCHEME, normalized).apply()
         notifyChanged()
     }
 

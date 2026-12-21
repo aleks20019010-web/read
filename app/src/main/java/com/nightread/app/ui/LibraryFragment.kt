@@ -34,6 +34,7 @@ import androidx.fragment.app.activityViewModels
 import com.nightread.app.R
 import com.nightread.app.data.BookEntity
 import com.nightread.app.data.BookReadingStatus
+import com.nightread.app.data.BookRecommendationEngine
 import com.nightread.app.data.BookShelvesHelper
 import com.nightread.app.data.LibrarySeriesGrouping
 import com.nightread.app.data.SettingsManager
@@ -86,9 +87,16 @@ class LibraryFragment : Fragment() {
                     else -> "Библиотека"
                 }
                 val searchedBooks by viewModel.searchedBooks.collectAsState(initial = emptyList())
+                val recommendationSnapshot by viewModel.recommendationSnapshot.collectAsState()
                 val sortOption by viewModel.sortOption.collectAsState(initial = SettingsManager.SORT_DATE_DESC)
                 val groupBySeries by viewModel.groupBySeries.collectAsState(initial = false)
                 var selectedShelfFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("__all__") }
+
+                LaunchedEffect(filterType, recommendationSnapshot.topExposedSha1s) {
+                    if (filterType == "all" && recommendationSnapshot.topExposedSha1s.isNotEmpty()) {
+                        viewModel.recordRecommendationExposure(recommendationSnapshot.topExposedSha1s)
+                    }
+                }
 
                 val uniqueSearched = remember(searchedBooks) { searchedBooks.distinctBy { it.sha1 } }
                 val availableCustomShelves = remember(uniqueSearched) {
@@ -117,7 +125,13 @@ class LibraryFragment : Fragment() {
                     }
                 }
 
-                val sortedBooks = remember(uniqueSearched, sortOption, filterType, selectedShelfFilter) {
+                val sortedBooks = remember(
+                    uniqueSearched,
+                    sortOption,
+                    filterType,
+                    selectedShelfFilter,
+                    recommendationSnapshot
+                ) {
                     when (filterType) {
                         "reading" -> uniqueSearched
                             .filter { BookReadingStatus.isReading(it) }
@@ -135,7 +149,8 @@ class LibraryFragment : Fragment() {
                                 }
                                 else -> uniqueSearched
                             }
-                            viewModel.sortBooks(shelfFiltered, sortOption)
+                            val baseSorted = viewModel.sortBooks(shelfFiltered, sortOption)
+                            BookRecommendationEngine.prioritizeLibraryBooks(baseSorted, recommendationSnapshot)
                         }
                     }
                 }

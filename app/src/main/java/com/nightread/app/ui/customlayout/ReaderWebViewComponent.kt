@@ -62,6 +62,7 @@ fun ReaderWebViewComponent(
     onImageClicked: (String, String) -> Unit = { _, _ -> },
     isFootnotePopupEnabled: Boolean = true,
     isImageZoomEnabled: Boolean = true,
+    tapZoneScheme: String = "classic",
     onHighlightNoteClicked: (Int) -> Unit = {},
     onNextPage: () -> Unit = {},
     onPreviousPage: () -> Unit = {},
@@ -83,6 +84,7 @@ fun ReaderWebViewComponent(
     val latestOnImageClicked by rememberUpdatedState(onImageClicked)
     val latestIsFootnotePopupEnabled by rememberUpdatedState(isFootnotePopupEnabled)
     val latestIsImageZoomEnabled by rememberUpdatedState(isImageZoomEnabled)
+    val latestTapZoneScheme by rememberUpdatedState(tapZoneScheme)
     val latestOnHighlightNoteClicked by rememberUpdatedState(onHighlightNoteClicked)
     val latestOnWebViewCreated by rememberUpdatedState(onWebViewCreated)
     val latestNoteHighlightsJson by rememberUpdatedState(noteHighlightsJson)
@@ -319,23 +321,46 @@ fun ReaderWebViewComponent(
                                     val xNorm = (upX / screenWidth.toFloat()).coerceIn(0f, 1f)
                                     val yNorm = (upY / screenHeight.toFloat()).coerceIn(0f, 1f)
                                     val handleNormalTap = {
-                                        when {
-                                            upX < screenWidth * 0.22f && upY < screenHeight * 0.14f -> {
-                                                latestOnTopLeftTap()
+                                        val goPrev = {
+                                            evaluateJavascript("if(window.prevPage){window.prevPage();}", null)
+                                            latestOnPreviousPage()
+                                        }
+                                        val goNext = {
+                                            evaluateJavascript("if(window.nextPage){window.nextPage();}", null)
+                                            latestOnNextPage()
+                                        }
+                                        when (latestTapZoneScheme) {
+                                            "disabled" -> {
+                                                if (xNorm in 0.22f..0.78f && yNorm in 0.20f..0.80f) {
+                                                    latestOnToggleBars()
+                                                }
                                             }
-                                            upX > screenWidth * 0.78f && upY < screenHeight * 0.14f -> {
-                                                latestOnTopRightTap()
+                                            "one_hand" -> {
+                                                when {
+                                                    xNorm < 0.22f && yNorm < 0.14f -> latestOnTopLeftTap()
+                                                    xNorm > 0.78f && yNorm < 0.14f -> latestOnTopRightTap()
+                                                    xNorm in 0.28f..0.68f && yNorm in 0.26f..0.64f -> latestOnToggleBars()
+                                                    xNorm < 0.28f && yNorm < 0.68f -> goPrev()
+                                                    else -> goNext()
+                                                }
                                             }
-                                            upX < screenWidth * 0.25f -> {
-                                                evaluateJavascript("if(window.prevPage){window.prevPage();}", null)
-                                                latestOnPreviousPage()
+                                            "next_everywhere" -> {
+                                                when {
+                                                    xNorm < 0.22f && yNorm < 0.14f -> latestOnTopLeftTap()
+                                                    xNorm > 0.78f && yNorm < 0.14f -> latestOnTopRightTap()
+                                                    xNorm < 0.18f -> goPrev()
+                                                    xNorm in 0.30f..0.70f && yNorm in 0.28f..0.72f -> latestOnToggleBars()
+                                                    else -> goNext()
+                                                }
                                             }
-                                            upX > screenWidth * 0.75f -> {
-                                                evaluateJavascript("if(window.nextPage){window.nextPage();}", null)
-                                                latestOnNextPage()
-                                            }
-                                            else -> {
-                                                latestOnToggleBars()
+                                            else -> { // "classic"
+                                                when {
+                                                    xNorm < 0.22f && yNorm < 0.14f -> latestOnTopLeftTap()
+                                                    xNorm > 0.78f && yNorm < 0.14f -> latestOnTopRightTap()
+                                                    xNorm < 0.25f -> goPrev()
+                                                    xNorm > 0.75f -> goNext()
+                                                    else -> latestOnToggleBars()
+                                                }
                                             }
                                         }
                                     }
