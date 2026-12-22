@@ -2129,7 +2129,7 @@ fun ReaderComposeScreen(
                                     modifier = Modifier.size(31.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Palette,
+                                        painter = painterResource(id = R.drawable.ic_theme),
                                         contentDescription = "Быстрое переключение темы",
                                         tint = accentGold,
                                         modifier = Modifier.size(18.dp)
