@@ -388,6 +388,7 @@ fun ReaderComposeScreen(
     var searchOriginPoint by remember { mutableStateOf<ReaderJumpBackPoint?>(null) }
 
     var pendingTargetOffset by remember { mutableStateOf<Int?>(null) }
+    var savedTextOffset by remember { mutableIntStateOf(0) }
     var showTocSheet by remember { mutableStateOf(false) }
     var jumpBackPoint by remember(sha1) { mutableStateOf<ReaderJumpBackPoint?>(null) }
     var showJumpToPageDialog by remember { mutableStateOf(false) }
@@ -566,7 +567,6 @@ fun ReaderComposeScreen(
     var chapters by remember { mutableStateOf<List<ReaderChapter>>(emptyList()) }
     var isRestoringProgress by remember { mutableStateOf(true) }
     var isProgressLoaded by remember(sha1) { mutableStateOf(sha1.isEmpty()) }
-    var savedTextOffset by remember { mutableIntStateOf(0) }
     var currentWebViewPage by remember { mutableIntStateOf(0) }
     var totalWebViewPages by remember { mutableIntStateOf(1) }
     var nextSeriesBook by remember(sha1) { mutableStateOf<com.nightread.app.data.BookEntity?>(null) }

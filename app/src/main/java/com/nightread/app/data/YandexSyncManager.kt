@@ -8,6 +8,7 @@ import android.util.Log
 import com.nightread.app.service.NewCoverExtractor
 import com.nightread.app.service.Fb2Parser
 import com.nightread.app.data.Sha1Helper.computeSha1Stream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first

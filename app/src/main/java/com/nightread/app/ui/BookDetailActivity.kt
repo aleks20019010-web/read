@@ -1348,7 +1348,7 @@ class BookDetailActivity : BaseActivity() {
 
     private fun showEditBookDialog() {
         val book = currentBook ?: return
-        var pendingCoverUri: Uri? = null
+        var pendingPickedCoverUri: Uri? = null
         var pendingClearCover = false
 
         fun makeFieldLabel(label: String): TextView {

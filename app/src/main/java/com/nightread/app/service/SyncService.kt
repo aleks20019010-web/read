@@ -265,7 +265,7 @@ class SyncService : Service() {
                         YandexSyncState.update {
                             it.copy(
                                 isRunning = false,
-                                stage = YandexSyncState.Stage.FINISHED,
+                                stage = YandexSyncState.Stage.COMPLETED,
                                 statusText = finishMsg,
                                 finished = true,
                                 success = true,
