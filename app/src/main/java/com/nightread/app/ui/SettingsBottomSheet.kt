@@ -160,7 +160,6 @@ class SettingsBottomSheet : DialogFragment() {
             tvQuickFontSize?.text = "$next"
             seekBarFontSize.progress = (next - 14).coerceIn(0, 14)
             lastFontSizeProgress = seekBarFontSize.progress
-            updateCategorySummaries(view)
         }
         btnQuickFontMinus?.setOnClickListener { applyFontSizeFromQuick(-1, it) }
         btnQuickFontPlus?.setOnClickListener { applyFontSizeFromQuick(+1, it) }
@@ -757,7 +756,6 @@ class SettingsBottomSheet : DialogFragment() {
                     tvTapZoneDesc?.text = tapZoneDescs.getOrElse(position) { "" }
                     if (key != SettingsManager.getTapZoneScheme(context)) {
                         SettingsManager.setTapZoneScheme(context, key)
-                        updateCategorySummaries(view)
                     }
                 }
                 override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -983,18 +981,10 @@ class SettingsBottomSheet : DialogFragment() {
         }
         rootView.findViewById<TextView>(R.id.tvReadingPaceValue)?.setTextColor(accentColor)
 
-        // 3. Secondary Labels, Summaries, Chevrons and Descriptions
+        rootView.findViewById<TextView>(R.id.btnResetReadingPace)?.setTextColor(accentColor)
+
+        // 3. Secondary Labels and Descriptions
         listOf(
-            R.id.tvCatThemeLightSummary,
-            R.id.tvCatTypographySummary,
-            R.id.tvCatLayoutSummary,
-            R.id.tvCatReadingSummary,
-            R.id.tvCatAudioSleepSummary,
-            R.id.tvCatThemeLightChevron,
-            R.id.tvCatTypographyChevron,
-            R.id.tvCatLayoutChevron,
-            R.id.tvCatReadingChevron,
-            R.id.tvCatAudioSleepChevron,
             R.id.tvFontLabel,
             R.id.tvFontSizeLabel,
             R.id.tvFontWeightLabel,
@@ -1009,55 +999,18 @@ class SettingsBottomSheet : DialogFragment() {
             R.id.tvParagraphIndentLabel,
             R.id.tvLetterSpacingLabel,
             R.id.tvWordSpacingLabel,
-            R.id.tvHyphenationDesc,
-            R.id.tvAutoScrollDesc,
-            R.id.tvAutoScrollSpeedLabel,
-            R.id.tvSleepTimerSectionLabel,
-            R.id.tvSleepTimerDesc,
-            R.id.tvSleepTimerDurationLabel,
-            R.id.tvShakeToExtendDesc,
             R.id.tvBedtimeDesc,
-            R.id.tvHapticFeedbackDesc,
-            R.id.tvSilentModeDesc,
-            R.id.tvStatusBarTimeLeftDesc,
-            R.id.tvTtsSectionLabel,
-            R.id.tvTtsVoiceLabel,
-            R.id.tvTtsSpeedLabel,
-            R.id.tvTtsPitchLabel,
             R.id.tvTtsHighlightDesc,
             R.id.tvTtsHighlightColorLabel,
             R.id.tvTtsFadeOutDesc,
             R.id.tvTtsStopChapterEndDesc,
-            R.id.tvReadingMediaSectionLabel,
-            R.id.tvTapZoneLabel,
-            R.id.tvTapZoneDesc,
-            R.id.tvFootnotePopupDesc,
-            R.id.tvImageZoomDesc
+            R.id.tvTapZoneDesc
         ).forEach { id ->
             rootView.findViewById<TextView>(id)?.setTextColor(textSecondaryColor)
         }
 
-        // 4. Content Dividers
-        listOf(
-            R.id.dividerTop,
-            R.id.dividerThemeLight,
-            R.id.dividerLayoutAnim,
-            R.id.dividerReadingInfoCard,
-            R.id.dividerReadingMisc,
-            R.id.dividerReadingTapZones,
-            R.id.dividerReadingMedia,
-            R.id.dividerTtsSleepCard,
-            R.id.dividerSleepTimer
-        ).forEach { id ->
-            rootView.findViewById<View>(id)?.setBackgroundColor(dividerColor)
-        }
-
-        // 5. Navigation/Close image button tinting
-        rootView.findViewById<ImageButton>(R.id.btnBack)?.imageTintList = ColorStateList.valueOf(textPrimaryColor)
+        // 4. Close image button tinting
         rootView.findViewById<ImageButton>(R.id.btnClose)?.imageTintList = ColorStateList.valueOf(textPrimaryColor)
-
-        // Refresh category summaries whenever theme changes
-        updateCategorySummaries(rootView)
 
         // 6. Font size, font weight & line spacing SeekBars coloring
         val seekBarFontSize = rootView.findViewById<SeekBar>(R.id.seekBarFontSize)
