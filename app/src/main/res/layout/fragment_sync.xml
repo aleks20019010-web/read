@@ -460,7 +460,9 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_alignParentEnd="true"
-                                android:layout_centerVertical="true" />
+                                android:layout_centerVertical="true"
+                                app:trackTint="@color/switch_track_tint"
+                                app:thumbTint="@color/switch_thumb_tint" />
                         </RelativeLayout>
 
                         <!-- Auto Progress Push Switch -->
@@ -526,7 +528,9 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_alignParentEnd="true"
-                                android:layout_centerVertical="true" />
+                                android:layout_centerVertical="true"
+                                app:trackTint="@color/switch_track_tint"
+                                app:thumbTint="@color/switch_thumb_tint" />
                         </RelativeLayout>
 
                         <Button
