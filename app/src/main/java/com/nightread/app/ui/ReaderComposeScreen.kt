@@ -2129,7 +2129,7 @@ fun ReaderComposeScreen(
                                     modifier = Modifier.size(31.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.BrightnessMedium,
+                                        imageVector = Icons.Filled.Palette,
                                         contentDescription = "Быстрое переключение темы",
                                         tint = accentGold,
                                         modifier = Modifier.size(18.dp)
