@@ -1169,7 +1169,6 @@ class SettingsBottomSheet : DialogFragment() {
 
         // 9c. TTS Highlight Color Swatches
         val activeTtsColor = SettingsManager.getTtsHighlightColor(context)
-        val density = resources.displayMetrics.density
         val swatchStrokePx = (1.2f * density).toInt().coerceAtLeast(1)
         listOf(
             Triple("gold", R.id.ringTtsColorGold to R.id.dotTtsColorGold, "#E5C07B"),

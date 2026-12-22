@@ -114,7 +114,7 @@ class BookBookmarkAdapter(
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 12f * density
                 setColor(itemBgColor)
-                if (theme == "dark" || theme == "contrast" || (theme != "light" && theme != "beige" && theme != "sepia" && theme != "sepia_contrast")) {
+                if (themeKey != "light" && themeKey != "beige" && themeKey != "sepia" && themeKey != "sepia_contrast") {
                     setStroke((1f * density).toInt().coerceAtLeast(1), Color.parseColor("#59B0BEC5"))
                 }
             }
