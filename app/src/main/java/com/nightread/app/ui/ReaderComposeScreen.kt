@@ -3,6 +3,7 @@ package com.nightread.app.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.nightread.app.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
