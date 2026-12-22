@@ -2121,6 +2121,23 @@ fun ReaderComposeScreen(
 
                                 IconButton(
                                     onClick = {
+                                        val themes = listOf("light", "sepia", "dark", "amoled")
+                                        val currentIdx = themes.indexOf(readingThemeStr).coerceAtLeast(0)
+                                        val nextTheme = themes[(currentIdx + 1) % themes.size]
+                                        SettingsManager.setReadingTheme(context, nextTheme)
+                                    },
+                                    modifier = Modifier.size(31.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.BrightnessMedium,
+                                        contentDescription = "Быстрое переключение темы",
+                                        tint = accentGold,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
                                         fragmentActivity?.supportFragmentManager?.let { fm ->
                                             SettingsBottomSheet().show(fm, "SettingsBottomSheet")
                                         }

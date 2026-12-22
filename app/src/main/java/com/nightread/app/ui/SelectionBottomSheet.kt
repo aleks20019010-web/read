@@ -184,7 +184,7 @@ class SelectionBottomSheet : BottomSheetDialogFragment() {
                 }
                 btnDownloadDict.visibility = View.GONE
             } else {
-                cardInstantTranslation.visibility = View.GONE
+                cardTranslation.visibility = View.GONE
                 tvLemmaBadge.visibility = View.GONE
                 tvWordBreakdown.visibility = View.GONE
                 btnDownloadDict.visibility = View.GONE
