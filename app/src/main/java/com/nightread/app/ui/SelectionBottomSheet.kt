@@ -149,7 +149,7 @@ class SelectionBottomSheet : BottomSheetDialogFragment() {
             latestResult = result
             tvDictBadge.text = "ОФЛАЙН-СЛОВАРЬ • ${DictionaryDownloader.directionLabel(result.direction)}"
             if (!result.translation.isNullOrBlank()) {
-                cardInstantTranslation.visibility = View.VISIBLE
+                cardTranslation.visibility = View.VISIBLE
                 tvInstantTranslation.text = result.translation
                 if (!result.matchedLemma.isNullOrBlank() &&
                     !result.matchedLemma.equals(result.normalizedQuery, ignoreCase = true)
