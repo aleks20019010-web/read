@@ -50,9 +50,7 @@
         <item name="android:colorControlHighlight">#33E5C07B</item>
         <item name="android:colorActivatedHighlight">#33E5C07B</item>
         <item name="android:listSelector">@android:color/transparent</item>
-        <item name="listSelector">@android:color/transparent</item>
         <item name="android:drawSelectorOnTop">false</item>
-        <item name="drawSelectorOnTop">false</item>
         <item name="dropDownListViewStyle">@style/NightReadDropDownListView</item>
         <item name="android:dropDownListViewStyle">@style/NightReadDropDownListView</item>
         <item name="android:spinnerItemStyle">@style/NightReadSpinnerItem</item>
@@ -62,9 +60,7 @@
     <!-- Dropdown ListView style removing default bright system/OEM magenta selector -->
     <style name="NightReadDropDownListView" parent="Widget.AppCompat.ListView.DropDown">
         <item name="android:listSelector">@android:color/transparent</item>
-        <item name="listSelector">@android:color/transparent</item>
         <item name="android:drawSelectorOnTop">false</item>
-        <item name="drawSelectorOnTop">false</item>
         <item name="android:cacheColorHint">@android:color/transparent</item>
         <item name="android:divider">@android:color/transparent</item>
         <item name="android:dividerHeight">0dp</item>
