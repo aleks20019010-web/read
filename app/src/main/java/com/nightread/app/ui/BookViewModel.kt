@@ -405,6 +405,12 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                 updatedList.chunked(200).forEach { chunk ->
                     bookDao.updateBooks(chunk)
                 }
+                if (favoriteOverride != null || wantToReadOverride != null) {
+                    LibraryFlagsSyncStore.recordBatchFlagChanges(
+                        getApplication(),
+                        updatedList.map { it.sha1 }
+                    )
+                }
             }
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
@@ -429,6 +435,10 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                 .map { it.copy(isFavorite = targetState) }
             if (changed.isNotEmpty()) {
                 changed.chunked(200).forEach { bookDao.updateBooks(it) }
+                LibraryFlagsSyncStore.recordBatchFlagChanges(
+                    getApplication(),
+                    changed.map { it.sha1 }
+                )
             }
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
@@ -453,6 +463,10 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
                 .map { it.copy(isWantToRead = targetState) }
             if (changed.isNotEmpty()) {
                 changed.chunked(200).forEach { bookDao.updateBooks(it) }
+                LibraryFlagsSyncStore.recordBatchFlagChanges(
+                    getApplication(),
+                    changed.map { it.sha1 }
+                )
             }
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
