@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import com.nightread.app.R
+import com.nightread.app.MainActivity
 import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.NoteManager
 import com.nightread.app.data.SettingsManager
