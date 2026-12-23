@@ -1153,7 +1153,7 @@ class YandexSyncFragment : Fragment() {
                 )
             }
             if (summary.ttsDictionaryDirty) {
-                val timePart = if (summary.ttsDictionaryTs > 0L) " · ${timeFmt.format(java.util.Date(summary.ttsDictionaryTs))}" else ""
+                val timePart = if (summary.ttsDictionaryDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.ttsDictionaryDirtyTs))}" else ""
                 addQueueRow(
                     "Словарь произношения TTS",
                     "${getString(R.string.sync_outbox_dirty_desc)}$timePart",

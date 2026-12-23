@@ -149,7 +149,7 @@ object LibraryFlagsSyncStore {
         for (r in remoteBySyncKey.values) {
             val matched = bySha1[r.sha1]
                 ?: bySyncKey[r.syncKey]
-                ?: dedupIndex.findByMetadata(r.title, r.author)
+                ?: dedupIndex.findDuplicate(BookEntity(title = r.title, author = r.author))?.book
 
             if (matched == null) continue
             consumedSha1s.add(matched.sha1)
