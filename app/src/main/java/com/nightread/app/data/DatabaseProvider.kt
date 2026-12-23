@@ -40,6 +40,7 @@ class DatabaseProvider(private val context: Context) {
             DATABASE_NAME
         )
             .addMigrations(*DatabaseMigrations.getAllMigrations())
+            .fallbackToDestructiveMigration()
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) {

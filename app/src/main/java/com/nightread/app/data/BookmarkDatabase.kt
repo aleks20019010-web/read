@@ -42,6 +42,7 @@ abstract class BookmarkDatabase : RoomDatabase() {
                     dbFile.absolutePath
                 )
                     .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance
                 instance
