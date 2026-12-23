@@ -17,7 +17,7 @@ data class ProfileSyncTimestamps(
 
 /**
  * Syncs cross-device reader profile settings, library flags (Favorite / Want-to-Read),
- * TTS pronunciation dictionary, and monotonic reading statistics via $syncFolder/Profile/*.json
+ * TTS pronunciation dictionary, and monotonic reading statistics via Profile JSON files
  * on both Yandex Disk and KaraDAV.
  */
 object CloudProfileSyncHelper {
