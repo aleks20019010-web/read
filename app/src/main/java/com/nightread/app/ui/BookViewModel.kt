@@ -13,6 +13,7 @@ import com.nightread.app.data.BookEntity
 import com.nightread.app.data.BookReadingStatus
 import com.nightread.app.data.BookRecommendationEngine
 import com.nightread.app.data.BookShelvesHelper
+import com.nightread.app.data.LibraryFlagsSyncStore
 import com.nightread.app.data.RecommendationSignalStore
 import com.nightread.app.data.SafeProgressManager
 import com.nightread.app.data.SettingsManager
