@@ -21,7 +21,7 @@ object BookPreloader {
     private const val TAG = "BookPreloader"
     private const val MAX_PRELOAD_FILE_BYTES = 30L * 1024L * 1024L
     private const val MAX_PRELOAD_TEXT_CHARS = 8 * 1024 * 1024
-    private const val RICH_CACHE_SUFFIX = ".rich.v2.content"
+    private const val RICH_CACHE_SUFFIX = BookHtmlCleaner.RICH_CACHE_SUFFIX
     private val XML_ENCODING_REGEX = Regex("""encoding=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val activePreloads: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -91,11 +91,22 @@ object BookPreloader {
                     else -> PreloadResult(decodeFileToStringWithLimit(file))
                 }
 
-                val text = parsed.content
+                val rawText = parsed.content
+                if (rawText.isBlank() || rawText.length > MAX_PRELOAD_TEXT_CHARS) return@launch
+                if (rawText.contains("[[NR_IMG:") || rawText.contains("\ufffd")) return@launch
+
+                val text = BookHtmlCleaner.cleanHtmlContent(rawText)
                 if (text.isBlank() || text.length > MAX_PRELOAD_TEXT_CHARS) return@launch
                 if (text.contains("[[NR_IMG:") || text.contains("\ufffd")) return@launch
 
-                // Write atomically to the exact cache file BookReaderActivity reads (.rich.v2.content)
+                for (legacySuffix in BookHtmlCleaner.LEGACY_CACHE_SUFFIXES) {
+                    val legacyFile = File(appContext.cacheDir, "$sha1$legacySuffix")
+                    if (legacyFile.exists()) {
+                        runCatching { legacyFile.delete() }
+                    }
+                }
+
+                // Write atomically to the exact pre-cleaned cache file BookReaderActivity reads (.rich.v3.content)
                 runCatching {
                     val tmpFile = File(appContext.cacheDir, "$sha1$RICH_CACHE_SUFFIX.tmp")
                     tmpFile.writeText(text)

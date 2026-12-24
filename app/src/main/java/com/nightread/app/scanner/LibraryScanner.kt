@@ -32,6 +32,7 @@ class LibraryScanner(
         private const val SCAN_COOLDOWN_MS = 3000L
         private const val MAX_SCAN_DEPTH = 5
         private const val MAX_FILE_SIZE_BYTES = 100L * 1024 * 1024 // 100 MB
+        private const val AUTO_SERIES_BACKFILL_VERSION = 2
         private val PARALLEL_WORKERS: Int
             get() = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
 
@@ -57,6 +58,7 @@ class LibraryScanner(
     // Состояние
     private val _isScanning = AtomicBoolean(false)
     val isScanning: Boolean get() = _isScanning.get()
+    private val isBackfillingSeries = AtomicBoolean(false)
 
     private var scanJob: Job? = null
     private var lastScanTime = 0L
@@ -458,11 +460,76 @@ class LibraryScanner(
                 }
                 Log.d(TAG, "Quick startup cleanup removed ${invalidSha1s.size} invalid entries")
             }
+            backfillAutoSeriesForExistingBooks(force = false)
             val mergedDuplicates = deduplicateExistingLibrary()
+            val invalidSet = invalidSha1s.toHashSet()
+            val activeSha1s = allBooks.asSequence()
+                .map { it.sha1 }
+                .filterTo(HashSet()) { it !in invalidSet }
+            com.nightread.app.data.BookCacheCleaner.cleanupOrphanedBookCaches(context, activeSha1s)
             invalidSha1s.size + mergedDuplicates
         } catch (e: Throwable) {
             Log.e(TAG, "Error during quickCleanupInvalidEntries", e)
             0
+        }
+    }
+
+    /**
+     * Тихий фоновый доразбор серий и номеров книг у уже добавленных в базу записей
+     * с пустыми series или seriesIndex. Не затрагивает прогресс чтения и файлы.
+     */
+    suspend fun backfillAutoSeriesForExistingBooks(force: Boolean = false): Int = withContext(Dispatchers.IO) {
+        if (!force && scanPrefs.getAutoSeriesBackfillVersion() >= AUTO_SERIES_BACKFILL_VERSION) {
+            return@withContext 0
+        }
+        if (!isBackfillingSeries.compareAndSet(false, true)) {
+            return@withContext 0
+        }
+        try {
+            val candidates = try {
+                bookDao.getBooksNeedingSeriesBackfill()
+            } catch (e: Throwable) {
+                Log.w(TAG, "Failed querying books needing series backfill", e)
+                return@withContext 0
+            }
+            if (candidates.isEmpty()) {
+                scanPrefs.setAutoSeriesBackfillVersion(AUTO_SERIES_BACKFILL_VERSION)
+                return@withContext 0
+            }
+
+            val updates = ArrayList<com.nightread.app.data.BookSeriesBackfillUpdate>()
+            for (row in candidates) {
+                val resolved = com.nightread.app.data.SeriesRecognitionEngine.resolveMissingSeries(
+                    title = row.title,
+                    filePath = row.filePath,
+                    existingSeries = row.series,
+                    existingSeriesIndex = row.seriesIndex
+                ) ?: continue
+
+                if (resolved.series != row.series || resolved.seriesIndex != row.seriesIndex) {
+                    updates.add(
+                        com.nightread.app.data.BookSeriesBackfillUpdate(
+                            sha1 = row.sha1,
+                            series = resolved.series,
+                            seriesIndex = resolved.seriesIndex
+                        )
+                    )
+                }
+            }
+
+            if (updates.isNotEmpty()) {
+                updates.chunked(200).forEach { chunk ->
+                    bookDao.applySeriesBackfillBatch(chunk)
+                }
+                Log.d(TAG, "Auto-series backfill updated ${updates.size} existing books")
+            }
+            scanPrefs.setAutoSeriesBackfillVersion(AUTO_SERIES_BACKFILL_VERSION)
+            updates.size
+        } catch (e: Throwable) {
+            Log.e(TAG, "Error during backfillAutoSeriesForExistingBooks", e)
+            0
+        } finally {
+            isBackfillingSeries.set(false)
         }
     }
 
@@ -636,6 +703,7 @@ class LibraryScanner(
     private suspend fun cleanupInvalidEntriesAndBackfillCovers(): Int {
         val repairedCovers = java.util.concurrent.atomic.AtomicInteger(0)
         try {
+            backfillAutoSeriesForExistingBooks(force = true)
             deduplicateExistingLibrary()
             val allBooks = withContext(Dispatchers.IO) {
                 try { bookDao.getBooksForMaintenance() } catch (_: Throwable) { emptyList() }

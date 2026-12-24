@@ -23,6 +23,46 @@ sealed interface LibraryDisplayItem {
     }
 }
 
+object CoverUriCache {
+    private data class CacheEntry(val valid: Boolean, val checkedAtMs: Long)
+    private const val MISSING_TTL_MS = 15_000L
+    private val cache = android.util.LruCache<String, CacheEntry>(2048)
+
+    fun peekValidUri(path: String?): android.net.Uri? {
+        if (path.isNullOrBlank()) return null
+        val entry = cache.get(path) ?: return null
+        return if (entry.valid) android.net.Uri.fromFile(File(path)) else null
+    }
+
+    fun hasFreshResult(path: String?): Boolean {
+        if (path.isNullOrBlank()) return true
+        val entry = cache.get(path) ?: return false
+        if (entry.valid) return true
+        return (System.currentTimeMillis() - entry.checkedAtMs) < MISSING_TTL_MS
+    }
+
+    fun resolveOnIo(path: String?): android.net.Uri? {
+        if (path.isNullOrBlank()) return null
+        val existing = cache.get(path)
+        val now = System.currentTimeMillis()
+        if (existing != null && (existing.valid || (now - existing.checkedAtMs) < MISSING_TTL_MS)) {
+            return if (existing.valid) android.net.Uri.fromFile(File(path)) else null
+        }
+        val valid = try {
+            val f = File(path)
+            f.exists() && f.length() > 0L
+        } catch (_: Exception) {
+            false
+        }
+        cache.put(path, CacheEntry(valid, now))
+        return if (valid) android.net.Uri.fromFile(File(path)) else null
+    }
+
+    fun existsOnIo(path: String?): Boolean {
+        return resolveOnIo(path) != null
+    }
+}
+
 object LibrarySeriesGrouping {
 
     private fun normalizeSeriesKey(raw: String?): String {
@@ -92,13 +132,7 @@ object LibrarySeriesGrouping {
             )
             val existingCoverPaths = orderedBooks.mapNotNull { candidate ->
                 val path = candidate.coverPath?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val exists = try {
-                    val f = File(path)
-                    f.exists() && f.length() > 0L
-                } catch (_: Exception) {
-                    false
-                }
-                if (exists) path else null
+                if (CoverUriCache.existsOnIo(path)) path else null
             }.distinct()
 
             val leadBook = existingCoverPaths.firstOrNull()?.let { leadPath ->
