@@ -2314,7 +2314,7 @@ object ReaderWebViewPaginator {
     )
 
     private fun processBookMarkupToHtml(raw: String): String {
-        val sb = StringBuilder()
+        val sb = StringBuilder((raw.length * 5 / 4).coerceAtLeast(1024))
         var currentOffset = 0
         val lines = raw.split('\n')
 

@@ -19,19 +19,33 @@ sealed interface LibraryDisplayItem {
         val commonAuthor: String?,
         val stackCoverPaths: List<String>
     ) : LibraryDisplayItem {
-        override val stableKey: String = "series_${seriesName.lowercase(Locale.ROOT)}"
+        override val stableKey: String = "series_${BookDeduplicator.normalizeSeries(seriesName).ifEmpty { seriesName.lowercase(Locale.ROOT) }}"
     }
 }
 
 object LibrarySeriesGrouping {
 
+    private fun normalizeSeriesKey(raw: String?): String {
+        return BookDeduplicator.normalizeSeries(raw)
+    }
+
+    private fun chooseCanonicalName(existing: String?, candidate: String): String {
+        if (existing.isNullOrBlank()) return candidate
+        val existingHasUpper = existing.any { it.isUpperCase() }
+        val candidateHasUpper = candidate.any { it.isUpperCase() }
+        if (!existingHasUpper && candidateHasUpper) return candidate
+        val existingHasYo = existing.contains('ё', ignoreCase = true)
+        val candidateHasYo = candidate.contains('ё', ignoreCase = true)
+        if (!existingHasYo && candidateHasYo && candidateHasUpper) return candidate
+        return existing
+    }
+
     fun hasCollapsibleSeries(books: List<BookEntity>): Boolean {
         if (books.size < 2) return false
         val counts = HashMap<String, Int>()
         for (book in books) {
-            val raw = book.series?.trim().orEmpty()
-            if (raw.isEmpty()) continue
-            val key = raw.lowercase(Locale.ROOT)
+            val key = normalizeSeriesKey(book.series)
+            if (key.isEmpty()) continue
             val next = (counts[key] ?: 0) + 1
             if (next >= 2) return true
             counts[key] = next
@@ -51,9 +65,9 @@ object LibrarySeriesGrouping {
         val canonicalNames = HashMap<String, String>()
         for (book in sortedBooks) {
             val raw = book.series?.trim().orEmpty()
-            if (raw.isEmpty()) continue
-            val key = raw.lowercase(Locale.ROOT)
-            canonicalNames.putIfAbsent(key, raw)
+            val key = normalizeSeriesKey(raw)
+            if (key.isEmpty()) continue
+            canonicalNames[key] = chooseCanonicalName(canonicalNames[key], raw)
             grouped.getOrPut(key) { ArrayList() }.add(book)
         }
 
@@ -62,8 +76,8 @@ object LibrarySeriesGrouping {
 
         for (book in sortedBooks) {
             val raw = book.series?.trim().orEmpty()
-            val key = raw.lowercase(Locale.ROOT)
-            val groupBooks = if (raw.isNotEmpty()) grouped[key] else null
+            val key = normalizeSeriesKey(raw)
+            val groupBooks = if (key.isNotEmpty()) grouped[key] else null
             if (groupBooks == null || groupBooks.size < 2) {
                 result.add(LibraryDisplayItem.SingleBook(book))
                 continue

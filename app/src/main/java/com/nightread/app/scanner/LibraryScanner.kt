@@ -1148,6 +1148,13 @@ class LibraryScanner(
                 emptySet()
             }
         }
+        val sharedDeduplicationIndex = withContext(Dispatchers.IO) {
+            try {
+                BookDeduplicationIndex(bookDao.getAllBooksSync())
+            } catch (_: Throwable) {
+                null
+            }
+        }
 
         sortedBooks.chunked(BATCH_SIZE).forEachIndexed { _, batch ->
             if (!_isScanning.get()) {
@@ -1165,7 +1172,11 @@ class LibraryScanner(
 
             if (entities.isNotEmpty()) {
                 try {
-                    val importResult = bookDao.importOrUpdateBooksWithResult(entities)
+                    val importResult = if (sharedDeduplicationIndex != null) {
+                        bookDao.importOrUpdateBooksWithIndex(entities, sharedDeduplicationIndex)
+                    } else {
+                        bookDao.importOrUpdateBooksWithResult(entities)
+                    }
                     addedCount += importResult.addedCount
                     skippedCount += (entities.size - importResult.addedCount).coerceAtLeast(0)
 
@@ -1465,6 +1476,17 @@ class LibraryScanner(
                         db.bookCacheDao().deleteByPaths(chunk)
                     }
                     Log.d(TAG, "Cache cleanup removed ${missingPaths.size} missing file entries")
+                }
+
+                // Clean up stale temp extraction files from interrupted ZIP scans (> 1 hour old)
+                val cutoffMs = System.currentTimeMillis() - 60L * 60L * 1000L
+                context.cacheDir.listFiles()?.forEach { temp ->
+                    val name = temp.name
+                    if ((name.startsWith("inner_book_") || name.startsWith("cover_zip_")) &&
+                        temp.isFile && temp.lastModified() < cutoffMs
+                    ) {
+                        runCatching { temp.delete() }
+                    }
                 }
             }
         } catch (e: Exception) {

@@ -139,6 +139,15 @@ interface BookDao {
         if (books.isEmpty()) return BookImportBatchResult(0, emptyList())
         val existingBooks = getAllBooksSync()
         val index = BookDeduplicationIndex(existingBooks)
+        return importOrUpdateBooksWithIndex(books, index)
+    }
+
+    @androidx.room.Transaction
+    suspend fun importOrUpdateBooksWithIndex(
+        books: List<BookEntity>,
+        index: BookDeduplicationIndex
+    ): BookImportBatchResult {
+        if (books.isEmpty()) return BookImportBatchResult(0, emptyList())
         var addedCount = 0
         val duplicateFilePaths = ArrayList<String>()
 
