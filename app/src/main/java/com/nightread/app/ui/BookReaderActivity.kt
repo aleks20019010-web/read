@@ -313,10 +313,10 @@ class BookReaderActivity : FragmentActivity() {
         if (cloudCheckDone || sha1.isBlank()) return
         cloudCheckDone = true
         lifecycleScope.launch {
-            kotlinx.coroutines.delay(1200L)
+            kotlinx.coroutines.delay(300L)
             if (isFinishing || isDestroyed) return@launch
             val check = try {
-                kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+                kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                     com.nightread.app.data.CloudProgressSyncHelper.inspectCloudProgressForBook(
                         applicationContext,
                         sha1
