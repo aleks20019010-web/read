@@ -101,7 +101,11 @@ class UiSnapshotsRoborazziTest {
             LibraryDisplayItem.SeriesGroup(
                 seriesName = "Хроники Дюны",
                 books = listOf(dune1, dune2),
-                leadBook = dune1
+                leadBook = dune1,
+                finishedCount = 0,
+                readingCount = 2,
+                commonAuthor = "Фрэнк Герберт",
+                stackCoverPaths = emptyList()
             ),
             LibraryDisplayItem.SingleBook(solaris)
         )

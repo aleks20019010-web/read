@@ -291,7 +291,7 @@ class CatalogsMediaAndStoresTest {
 
         // Cleanup inserted DB row & book file
         ok.book?.let { imported ->
-            AppDatabase.getDatabase(context).bookDao().deleteBook(imported)
+            AppDatabase.getDatabase(context).bookDao().deleteBookBySha1(imported.sha1)
             imported.filePath?.let { File(it).delete() }
         }
     }
