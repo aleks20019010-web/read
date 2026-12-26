@@ -248,6 +248,6 @@ class DialogsAndHelpersTest {
         StoragePermissionHelper.checkAndRequestStoragePermission(activity) {
             grantedCalled = true
         }
-        assertEquals(expectedGranted, grantedCalled)
+        assertEquals(hasPerm, grantedCalled)
     }
 }
