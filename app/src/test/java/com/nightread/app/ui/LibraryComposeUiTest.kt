@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [31], qualifiers = "w720dp-h1024dp")
+@Config(qualifiers = "w720dp-h1024dp")
 class LibraryComposeUiTest {
 
     @get:Rule

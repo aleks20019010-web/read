@@ -164,7 +164,6 @@ dependencies {
   testImplementation(libs.mockito.kotlin)
   testImplementation(libs.robolectric)
   robolectricSdks("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
-  robolectricSdks("org.robolectric:android-all-instrumented:12-robolectric-7732740-i7")
   testImplementation(libs.roborazzi)
   testImplementation(libs.roborazzi.compose)
   testImplementation(libs.roborazzi.junit.rule)

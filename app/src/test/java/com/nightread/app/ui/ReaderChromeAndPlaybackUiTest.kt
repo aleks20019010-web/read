@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [31], qualifiers = "w480dp-h854dp")
+@Config(qualifiers = "w480dp-h854dp")
 class ReaderChromeAndPlaybackUiTest {
 
     @get:Rule

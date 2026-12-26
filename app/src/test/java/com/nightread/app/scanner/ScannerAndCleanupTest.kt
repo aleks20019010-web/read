@@ -241,13 +241,14 @@ class ScannerAndCleanupTest {
             )
         )
 
+        val expectedFreedBytes = dropFile.length()
         val (deletedCount, freedBytes) = CleanupManager(context, bookDao).executeCleanup(
             filesToDelete = listOf(group.files[1]),
             groups = listOf(group)
         )
 
         assertEquals(1, deletedCount)
-        assertEquals(dropFile.length(), freedBytes.coerceAtLeast(0L).takeIf { it > 0L } ?: freedBytes)
+        assertEquals(expectedFreedBytes, freedBytes)
         assertFalse(dropFile.exists())
         assertTrue(keepFile.exists())
 
