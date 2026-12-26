@@ -304,15 +304,15 @@ class MalformedBooksAndTagsTest {
     @Test
     fun mobiParser_handlesTruncatedPalmDocLz77MalformedExthOutOfBoundsHeadersAndDirtyHtml() {
         // PalmDOC LZ77 payload:
-        // - 0x06 literal run of 6 bytes ("<h1>Ab")
-        // - plain ASCII bytes ("cd</h1><p>Test ")
+        // - 0x05 literal run of 5 bytes ("<p>Ab")
+        // - plain ASCII bytes ("cd</p><p>Test ")
         // - valid backreference 0x80 0x29 -> distance = 5, length = (1 + 3) = 4 -> copies "Test"
         // - corrupted backreference 0xBF 0xFF -> distance = 2047 > currentSize (must be ignored!)
         // - truncated literal run 0x08 followed by only 6 bytes before EOF: "Ok</p>"
         val lz77Out = ByteArrayOutputStream().apply {
-            write(0x06)
-            write("<h1>Ab".toByteArray(Charsets.US_ASCII))
-            write("cd</h1><p>Test ".toByteArray(Charsets.US_ASCII))
+            write(0x05)
+            write("<p>Ab".toByteArray(Charsets.US_ASCII))
+            write("cd</p><p>Test ".toByteArray(Charsets.US_ASCII))
             write(0x80)
             write(0x29) // distance = (0 shl 5) or (0x29 shr 3) = 5, len = (0x29 and 0x07) + 3 = 4 -> "Test"
             write(0xBF)
@@ -332,13 +332,13 @@ class MalformedBooksAndTagsTest {
         val parsed = MobiParser.parseBytes(mobiBytes, "fallback")
         assertEquals("Битый MOBI", parsed.title)
         assertEquals("Борис Стругацкий", parsed.author)
-        assertTrue(parsed.content.contains("<h1>Abcd</h1>"))
+        assertTrue(parsed.content.contains("<p>Abcd</p>"))
         assertTrue(parsed.content.contains("Test Test"))
         assertTrue(parsed.content.contains("Ok</p>"))
 
         // Truncated 2-byte LZ77 backreference (0x80 at EOF without second byte) must not throw
         val truncatedLz77 = ByteArrayOutputStream().apply {
-            write("<h1>X</h1><p>Tail ".toByteArray(Charsets.US_ASCII))
+            write("<p>Tail ".toByteArray(Charsets.US_ASCII))
             write(0x80) // missing 2nd byte at EOF
         }.toByteArray()
         val truncatedMobiBytes = buildSyntheticMobiWithRawTextRecord(
