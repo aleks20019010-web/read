@@ -34,10 +34,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.kotlin.mock
+import org.mockito.Answers
+import org.mockito.Mockito
 import org.mockito.kotlin.whenever
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 class WorkersWidgetAndSelectionTest {
@@ -74,9 +77,11 @@ class WorkersWidgetAndSelectionTest {
         input: Data = Data.EMPTY,
         attemptCount: Int = 0
     ): WorkerParameters {
-        val params = mock<WorkerParameters>()
+        val params = Mockito.mock(WorkerParameters::class.java, Answers.RETURNS_DEEP_STUBS)
+        whenever(params.id).thenReturn(UUID.randomUUID())
         whenever(params.inputData).thenReturn(input)
         whenever(params.runAttemptCount).thenReturn(attemptCount)
+        whenever(params.backgroundExecutor).thenReturn(Executor { command -> command.run() })
         return params
     }
 

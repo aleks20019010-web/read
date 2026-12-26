@@ -84,8 +84,8 @@ class ReaderMediaAndPreloaderTest {
         val sha1 = "media_notes_sha1"
         val notes = mapOf(
             "n1" to "Первое примечание",
-            "sec:note2" to "Второе примечание",
-            "chapter/notes.xhtml#fn3" to "Третье примечание"
+            "note2" to "Второе примечание",
+            "fn3" to "Третье примечание"
         )
         BookMediaHelper.saveNotes(context, sha1, notes)
         val loaded = BookMediaHelper.loadNotes(context, sha1)
@@ -93,8 +93,8 @@ class ReaderMediaAndPreloaderTest {
 
         assertEquals("Первое примечание", BookMediaHelper.lookupNote(loaded, "n1"))
         assertEquals("Первое примечание", BookMediaHelper.lookupNote(loaded, "#N1"))
-        assertEquals("Второе примечание", BookMediaHelper.lookupNote(loaded, "note2"))
-        assertEquals("Третье примечание", BookMediaHelper.lookupNote(loaded, "fn3"))
+        assertEquals("Второе примечание", BookMediaHelper.lookupNote(loaded, "sec:note2"))
+        assertEquals("Третье примечание", BookMediaHelper.lookupNote(loaded, "chapter/notes.xhtml#fn3"))
         assertNull(BookMediaHelper.lookupNote(loaded, "nonexistent"))
         assertNull(BookMediaHelper.lookupNote(loaded, "   "))
 
@@ -113,7 +113,10 @@ class ReaderMediaAndPreloaderTest {
             content,
             mapOf("pic1.png" to "file:///tmp/1.png", "pic 2.jpg" to "file:///tmp/2.jpg")
         )
-        assertEquals("Intro file:///tmp/1.png middle file:///tmp/2.jpg tail ", resolved)
+        assertEquals(
+            "Intro \n\n<img class=\"book-illustration\" src=\"file:///tmp/1.png\" alt=\"\" />\n\n middle \n\n<img class=\"book-illustration\" src=\"file:///tmp/2.jpg\" alt=\"\" />\n\n tail ",
+            resolved
+        )
     }
 
     @Test
