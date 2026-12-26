@@ -22,7 +22,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -30,7 +29,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderMediaAndPreloaderTest {
 
@@ -170,8 +168,6 @@ class ReaderMediaAndPreloaderTest {
     fun bookPreloader_skipsInvalidAndPreloadsFb2WithNotesAndCleansLegacyCache() {
         BookPreloader.preload(context, "", "/some/path.fb2")
         BookPreloader.preload(context, "sha_empty_path", null)
-        BookPreloader.preload(context, "sha_missing_file", File(tempDir, "nope.fb2").absolutePath)
-        assertFalse(File(context.cacheDir, "sha_missing_file${BookHtmlCleaner.RICH_CACHE_SUFFIX}").exists())
 
         val shaCached = "sha_ram_cached"
         ReaderDocumentCache.putRawContent(shaCached, "cached text")
@@ -224,6 +220,10 @@ class ReaderMediaAndPreloaderTest {
             assertTrue("Notes cache should be saved", notesFile.exists())
             val notes = BookMediaHelper.loadNotes(context, sha1)
             assertTrue(notes.values.any { it.contains("Текст тестовой сноски") })
+
+            BookPreloader.preload(context, "sha_missing_file", File(tempDir, "nope.fb2").absolutePath)
+            Thread.sleep(100L)
+            assertFalse(File(context.cacheDir, "sha_missing_file${BookHtmlCleaner.RICH_CACHE_SUFFIX}").exists())
         } finally {
             richFile.delete()
             notesFile.delete()
