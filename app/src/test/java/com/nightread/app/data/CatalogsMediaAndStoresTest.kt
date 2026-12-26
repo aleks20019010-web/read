@@ -145,7 +145,7 @@ class CatalogsMediaAndStoresTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun opdsRepository_fetchesFeedResolvesOpenSearchHandlesAuthAndErrors() = runBlocking {
+    fun opdsRepository_fetchesFeedResolvesOpenSearchHandlesAuthAndErrors(): Unit = runBlocking {
         val lastAuthHeader = AtomicReference<String?>(null)
         val lastSearchQuery = AtomicReference<String?>(null)
 
