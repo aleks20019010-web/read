@@ -11,6 +11,7 @@ import com.nightread.app.data.opds.OpdsCatalogStore
 import com.nightread.app.data.opds.OpdsEntry
 import com.nightread.app.data.opds.OpdsRepository
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -144,7 +145,7 @@ class CatalogsMediaAndStoresTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun opdsRepository_fetchesFeedResolvesOpenSearchHandlesAuthAndErrors() = runTest {
+    fun opdsRepository_fetchesFeedResolvesOpenSearchHandlesAuthAndErrors() = runBlocking {
         val lastAuthHeader = AtomicReference<String?>(null)
         val lastSearchQuery = AtomicReference<String?>(null)
 
@@ -208,7 +209,7 @@ class CatalogsMediaAndStoresTest {
             ex.sendResponseHeaders(500, 0)
             ex.responseBody.close()
         }
-        http.createContext("/books/bad.fb2") { ex ->
+        http.createContext("/books/bad.bin") { ex ->
             val bad = "not a book file at all".toByteArray(Charsets.UTF_8)
             ex.responseHeaders.add("Content-Type", "application/octet-stream")
             ex.sendResponseHeaders(200, bad.size.toLong())
@@ -265,7 +266,7 @@ class CatalogsMediaAndStoresTest {
             context = context,
             catalog = catalog,
             entry = entry,
-            acquisition = OpdsAcquisition("$baseUrl/books/bad.fb2", "application/octet-stream", "FB2", "fb2", "acquisition")
+            acquisition = OpdsAcquisition("$baseUrl/books/bad.bin", "application/octet-stream", "BIN", "bin", "acquisition")
         )
         assertFalse(failBad.success)
 
@@ -395,8 +396,8 @@ class CatalogsMediaAndStoresTest {
         assertEquals("urn:uuid:ut-12345", meta!!.identifier)
         assertEquals("Ночное & чтение", meta.title)
         assertEquals("Иван Петров", meta.author)
-        assertEquals("OEBPS", meta.opfDir)
-        assertEquals("OEBPS/images/cover.png", meta.coverPath)
+        assertEquals("oebps", meta.opfDir)
+        assertEquals("oebps/images/cover.png", meta.coverPath)
         assertTrue(meta.description!!.contains("Описание книги"))
 
         // Cover extraction via HTML wrapper resolves to actual image

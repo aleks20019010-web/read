@@ -6,7 +6,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.nightread.app.ui.customlayout.ReaderChapter
 import com.nightread.app.util.StartupCrashGuard
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +39,7 @@ class StartupCacheAndProgressTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        resetSafeProgressManagerSingleton()
         clearCrashPrefs()
         clearHistoryPrefs()
         ReaderDocumentCache.clear()
@@ -46,14 +47,27 @@ class StartupCacheAndProgressTest {
     }
 
     @After
-    fun tearDown() = runTest {
+    fun tearDown() = runBlocking {
         clearCrashPrefs()
         clearHistoryPrefs()
         ReaderDocumentCache.clear()
         cleanCacheTestEntries()
-        val progressManager = SafeProgressManager.getInstance(context)
-        progressManager.clearProgress(testBookIds)
-        progressManager.clearLastOpenedBookId()
+        val instanceField = SafeProgressManager::class.java.getDeclaredField("instance").apply {
+            isAccessible = true
+        }
+        val existing = instanceField.get(null) as? SafeProgressManager
+        if (existing != null) {
+            existing.clearProgress(testBookIds)
+            existing.clearLastOpenedBookId()
+        }
+        instanceField.set(null, null)
+    }
+
+    private fun resetSafeProgressManagerSingleton() {
+        val instanceField = SafeProgressManager::class.java.getDeclaredField("instance").apply {
+            isAccessible = true
+        }
+        instanceField.set(null, null)
     }
 
     private fun clearCrashPrefs() {
@@ -128,7 +142,7 @@ class StartupCacheAndProgressTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun safeProgressManager_persistsSyncPrefersNewerTimestampAndClears() = runTest {
+    fun safeProgressManager_persistsSyncPrefersNewerTimestampAndClears() = runBlocking {
         val manager = SafeProgressManager.getInstance(context)
         val bookA = testBookIds[0]
         val bookB = testBookIds[1]
@@ -175,7 +189,7 @@ class StartupCacheAndProgressTest {
     }
 
     @Test
-    fun safeProgressManager_recoversFromCheckpointFileWhenPrefsMissing() = runTest {
+    fun safeProgressManager_recoversFromCheckpointFileWhenPrefsMissing() = runBlocking {
         val manager = SafeProgressManager.getInstance(context)
         val bookCp = testBookIds[2]
         val checkpointsDir = File(context.filesDir, "checkpoints").apply { mkdirs() }
