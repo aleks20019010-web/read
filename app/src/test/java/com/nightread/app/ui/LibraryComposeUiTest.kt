@@ -1,5 +1,6 @@
 package com.nightread.app.ui
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import com.nightread.app.R
 import com.nightread.app.data.BookEntity
 import com.nightread.app.data.LibraryDisplayItem
 import org.junit.Assert.assertEquals
@@ -23,11 +26,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [31], qualifiers = "w480dp-h854dp")
+@Config(sdk = [31], qualifiers = "w720dp-h1024dp")
 class LibraryComposeUiTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
 
     private fun sampleBook(
         sha1: String,
@@ -91,8 +97,8 @@ class LibraryComposeUiTest {
             }
         }
 
-        composeRule.onNodeWithText("На этой полке пусто").assertIsDisplayed()
-        composeRule.onNodeWithText("Показать все").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.shelf_empty_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.shelf_show_all_button)).performClick()
         composeRule.waitForIdle()
 
         assertEquals("__all__", selectedFilter)
@@ -138,15 +144,18 @@ class LibraryComposeUiTest {
             }
         }
 
+        val seriesSubtitle = context.getString(R.string.library_series_card_subtitle, 1, 2)
+        val groupSeriesToggleDesc = context.getString(R.string.library_group_series_toggle)
+
         composeRule.onNodeWithText("3 книг").assertIsDisplayed()
         composeRule.onNodeWithText("Хроники Дюны").assertIsDisplayed()
-        composeRule.onNodeWithText("Серия • 1/2 прочит.").assertIsDisplayed()
+        composeRule.onNodeWithText(seriesSubtitle).assertIsDisplayed()
         composeRule.onNodeWithText("Солярис").assertIsDisplayed()
 
         composeRule.onNodeWithText("Солярис").performClick()
         composeRule.onNodeWithText("Хроники Дюны").performClick()
         composeRule.onNodeWithContentDescription("Сортировка").performClick()
-        composeRule.onNodeWithContentDescription("Группировка по сериям").performClick()
+        composeRule.onNodeWithContentDescription(groupSeriesToggleDesc).performClick()
         composeRule.onNodeWithContentDescription("Смена вида").performClick()
         composeRule.waitForIdle()
 
@@ -157,7 +166,7 @@ class LibraryComposeUiTest {
         assertEquals(false, isGrid)
 
         // List mode should render GlassBookRowItem & GlassSeriesRowItem
-        composeRule.onNodeWithText("Фрэнк Герберт • Серия • 1/2 прочит.").assertIsDisplayed()
+        composeRule.onNodeWithText("Фрэнк Герберт • $seriesSubtitle").assertIsDisplayed()
         composeRule.onNodeWithText("Станислав Лем").assertIsDisplayed()
     }
 
@@ -238,11 +247,11 @@ class LibraryComposeUiTest {
         composeRule.onNodeWithText("Выбрано: 1").assertIsDisplayed()
         composeRule.onNodeWithText("из 2 книг").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Полки").performClick()
-        composeRule.onNodeWithText("Статус").performClick()
-        composeRule.onNodeWithText("Избранное").performClick()
-        composeRule.onNodeWithText("Хочу прочитать").performClick()
-        composeRule.onNodeWithText("Удалить").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.batch_action_shelves)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.batch_action_status)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.shelf_favorite)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.shelf_want_to_read)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.batch_action_delete)).performClick()
         composeRule.onNodeWithContentDescription("Выбрать все").performClick()
         composeRule.onNodeWithContentDescription("Отменить выбор").performClick()
         composeRule.waitForIdle()
