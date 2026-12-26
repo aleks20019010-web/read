@@ -99,7 +99,8 @@ class ReaderMediaAndPreloaderTest {
         assertNull(BookMediaHelper.lookupNote(loaded, "   "))
 
         BookMediaHelper.saveNotes(context, "empty_sha1", emptyMap())
-        assertFalse(BookMediaHelper.getNotesCacheFile(context, "empty_sha1").exists())
+        assertTrue(BookMediaHelper.loadNotes(context, "empty_sha1").isEmpty())
+        BookMediaHelper.saveNotes(context, "   ", notes)
         assertTrue(BookMediaHelper.loadNotes(context, "missing_sha1").isEmpty())
     }
 
