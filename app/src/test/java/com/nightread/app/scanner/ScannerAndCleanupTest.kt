@@ -218,7 +218,16 @@ class ScannerAndCleanupTest {
         bookDao.insertBooks(listOf(survivor, duplicate))
         db.bookCacheDao().insertAll(
             listOf(
-                BookCache(path = dropFile.absolutePath, fingerprint = "fp-drop", jsonMetadata = "{}")
+                BookCache(
+                    path = dropFile.absolutePath,
+                    fingerprint = "fp-drop",
+                    textHash = null,
+                    author = "Фрэнк Герберт",
+                    title = "Дюна",
+                    fileSize = dropFile.length(),
+                    lastScanned = 1_000L,
+                    format = "fb2"
+                )
             )
         )
 
