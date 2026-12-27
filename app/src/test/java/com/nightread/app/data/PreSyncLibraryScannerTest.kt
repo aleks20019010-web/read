@@ -215,8 +215,8 @@ class PreSyncLibraryScannerTest {
         // Book only in cloud -> genuinely needs downloading
         backend.remoteBinaryBooks["/NightReadSync/cloud_only_book.fb2"] = cloudOnlyBytes
 
-        val bookOneSha1 = Sha1Helper.computeSha1FromContent(localBookOne)
-        val bookTwoSha1 = Sha1Helper.computeSha1FromContent(localBookTwo)
+        val bookOneSha1 = requireNotNull(Sha1Helper.computeSha1FromContent(localBookOne))
+        val bookTwoSha1 = requireNotNull(Sha1Helper.computeSha1FromContent(localBookTwo))
 
         // Put cloud reading progress for bookOne in manifest so sync also restores progress after scanning
         val manifestAdapter = YandexDiskManager.moshi.adapter(SyncManifestPayload::class.java)
@@ -226,12 +226,13 @@ class PreSyncLibraryScannerTest {
             items = listOf(
                 BookProgressPayload(
                     sha1 = bookOneSha1,
-                    syncKey = SyncKeyHelper.getSyncKey("solaris.fb2", bookOneSha1),
-                    bookTitle = "Солярис",
-                    charOffset = 1234,
                     page = 4,
+                    charOffset = 1234,
+                    progress = 25,
+                    lastReadTime = 50_000L,
                     totalChars = 5000,
-                    lastReadTime = 50_000L
+                    title = "Солярис",
+                    author = "Станислав Лем"
                 )
             )
         )
