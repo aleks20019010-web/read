@@ -1103,8 +1103,10 @@ object CloudProgressSyncHelper {
                 if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
                 if (cloudProgress.sha1 in deletedSha1s) {
                     try {
-                        if (cloudProgress.syncKey.isNotBlank()) {
-                            backend.deleteFile(context, backend.normalizePath("$progressFolder/${cloudProgress.syncKey}.json"))
+                        val fn = "${cloudProgress.title?.takeIf { it.isNotBlank() } ?: "book"}.fb2"
+                        val syncKey = SyncKeyHelper.getSyncKey(fn, cloudProgress.sha1)
+                        if (syncKey.isNotBlank()) {
+                            backend.deleteFile(context, backend.normalizePath("$progressFolder/$syncKey.json"))
                         }
                         if (cloudProgress.sha1.isNotBlank()) {
                             backend.deleteFile(context, backend.normalizePath("$progressFolder/${cloudProgress.sha1}.json"))
