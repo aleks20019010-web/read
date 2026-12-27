@@ -1101,7 +1101,17 @@ object CloudProgressSyncHelper {
             for (cloudProgress in orderedProgress) {
                 currentCoroutineContext().ensureActive()
                 if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                if (cloudProgress.sha1 in deletedSha1s) continue
+                if (cloudProgress.sha1 in deletedSha1s) {
+                    try {
+                        if (cloudProgress.syncKey.isNotBlank()) {
+                            backend.deleteFile(context, backend.normalizePath("$progressFolder/${cloudProgress.syncKey}.json"))
+                        }
+                        if (cloudProgress.sha1.isNotBlank()) {
+                            backend.deleteFile(context, backend.normalizePath("$progressFolder/${cloudProgress.sha1}.json"))
+                        }
+                    } catch (_: Exception) {}
+                    continue
+                }
                 val localBook = BookReadingStatus.findMatchingLocalBook(
                     cloud = cloudProgress,
                     localBooks = localBooksList,
@@ -1263,6 +1273,7 @@ object CloudProgressSyncHelper {
 
         val deletedNoteKeys = NoteManager.getDeletedKeys(context)
         val deletedBookmarkKeys = BookmarkSyncManager.getDeletedKeys(context)
+        val deletedSha1s = runCatching { database.deletedBookDao().getAllDeletedSha1s().toSet() }.getOrDefault(emptySet())
 
         val localNotesByKey = HashMap<String, MutableList<NoteEntity>>()
         for (n in normalizedLocalNotes) {
@@ -1567,6 +1578,14 @@ object CloudProgressSyncHelper {
                                 downloadErrors[sk] = true
                                 val done = doneCounter.incrementAndGet()
                                 onProgress?.invoke(done, totalMeta, "Пропуск заметок")
+                                return@withPermit
+                            }
+                            val shaFromKey = if (sk.contains("_")) sk.substringAfterLast("_") else sk
+                            if (shaFromKey in deletedSha1s || sk in deletedSha1s) {
+                                val remotePath = backend.normalizePath("$metaFolder/$sk.json")
+                                runCatching { backend.deleteFile(context, remotePath) }
+                                val done = doneCounter.incrementAndGet()
+                                onProgress?.invoke(done, totalMeta, "Удаление заметок")
                                 return@withPermit
                             }
                             val remotePath = backend.normalizePath("$metaFolder/$sk.json")

@@ -1042,8 +1042,8 @@ object YandexDiskManager {
             if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
             Log.d(TAG, "deleteFile: Deleting resource '$cleanPath'")
             val response = api.deleteResource(authHeader, cleanPath, permanently = true)
-            if (response.isSuccessful) {
-                Log.d(TAG, "deleteFile successful: $cleanPath")
+            if (response.isSuccessful || response.code() == 404) {
+                Log.d(TAG, "deleteFile successful: $cleanPath (code=${response.code()})")
                 true
             } else {
                 Log.e(TAG, "deleteFile failed with code: ${response.code()} for path: $cleanPath")
