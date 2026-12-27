@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -1963,20 +1962,6 @@ class YandexSyncFragment : Fragment() {
 
         btnOk.setOnClickListener { dialog.dismiss() }
 
-        dialog.window?.let { window ->
-            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            window.setDimAmount(0.50f)
-            window.setWindowAnimations(R.style.NightReadDialogAnimation)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching {
-                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    window.attributes = window.attributes.apply {
-                        blurBehindRadius = 24
-                    }
-                }
-            }
-        }
-
         dialog.setOnDismissListener {
             if (activeDialog === dialog) {
                 activeDialog = null
@@ -1984,10 +1969,7 @@ class YandexSyncFragment : Fragment() {
         }
 
         dialog.show()
-        dialog.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        GlassDialogHelper.applyGlassWindow(dialog)
         activeDialog = dialog
     }
 
