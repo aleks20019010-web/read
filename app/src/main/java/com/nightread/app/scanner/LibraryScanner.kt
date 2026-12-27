@@ -11,6 +11,8 @@ import com.nightread.app.data.BookDao
 import com.nightread.app.data.BookDeduplicationIndex
 import com.nightread.app.data.BookDeduplicator
 import com.nightread.app.data.BookEntity
+import com.nightread.app.data.BookMetadataSyncStore
+import com.nightread.app.data.LibraryFlagsSyncStore
 import com.nightread.app.scanner.processors.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,6 +154,7 @@ class LibraryScanner(
                 val isNew = bookDao.importOrUpdateBookReturningIsNew(result.entity)
                 updateCache(listOf(result), listOf(file))
                 if (isNew) {
+                    applyCachedRemoteState(result.entity)
                     Log.d(TAG, "Fast single-file import succeeded: ${result.entity.title}")
                 } else {
                     val dupKey = "${normalizePathFast(file.absolutePath)}|${file.length()}|${file.lastModified()}"
@@ -1300,6 +1303,15 @@ class LibraryScanner(
                     addedCount += importResult.addedCount
                     skippedCount += (entities.size - importResult.addedCount).coerceAtLeast(0)
 
+                    if (importResult.addedCount > 0) {
+                        val dupSet = importResult.duplicateFilePaths.mapTo(HashSet()) { normalizePathKey(it) }
+                        for (entity in entities) {
+                            val normPath = entity.filePath?.let { normalizePathKey(it) }
+                            if (normPath != null && normPath in dupSet) continue
+                            applyCachedRemoteState(entity, sharedDeduplicationIndex)
+                        }
+                    }
+
                     if (importResult.duplicateFilePaths.isNotEmpty()) {
                         val dupSignatures = importResult.duplicateFilePaths.mapNotNull { path ->
                             val f = fileByPath[path] ?: File(path)
@@ -1321,6 +1333,7 @@ class LibraryScanner(
                             val isNew = bookDao.importOrUpdateBookReturningIsNew(entity)
                             if (isNew) {
                                 addedCount++
+                                applyCachedRemoteState(entity, sharedDeduplicationIndex)
                             } else {
                                 skippedCount++
                                 entity.filePath?.let { path ->
@@ -1492,6 +1505,32 @@ class LibraryScanner(
             null
         } catch (e: Exception) {
             null
+        }
+    }
+
+    private suspend fun applyCachedRemoteState(
+        entity: BookEntity,
+        dedupIndex: BookDeduplicationIndex? = null
+    ) {
+        runCatching {
+            val stored = if (entity.sha1.isNotBlank()) bookDao.getBookBySha1(entity.sha1) ?: entity else entity
+            val metaApplied = BookMetadataSyncStore.applyCachedOverrideOnBookReady(
+                context = context,
+                book = stored,
+                backend = null,
+                profileFolder = null,
+                bookDao = bookDao
+            )
+            val fullyApplied = LibraryFlagsSyncStore.applyCachedFlagsOnBookReady(
+                context = context,
+                book = metaApplied,
+                bookDao = bookDao
+            )
+            if (fullyApplied != stored) {
+                dedupIndex?.addOrUpdate(fullyApplied)
+            }
+        }.onFailure { e ->
+            Log.w(TAG, "Failed applying cached sync state for '${entity.title}': ${e.message}")
         }
     }
 
