@@ -499,6 +499,9 @@ class LibraryScanner(
 
             val updates = ArrayList<com.nightread.app.data.BookSeriesBackfillUpdate>()
             for (row in candidates) {
+                if (com.nightread.app.data.BookMetadataSyncStore.getBookMetaUpdatedAt(context, row.sha1) > 0L) {
+                    continue
+                }
                 val resolved = com.nightread.app.data.SeriesRecognitionEngine.resolveMissingSeries(
                     title = row.title,
                     filePath = row.filePath,
@@ -723,8 +726,11 @@ class LibraryScanner(
                     continue
                 }
 
-                // Skip books already verified to have no embedded cover so they aren't re-parsed on every scan
-                if (book.coverPath.isNullOrBlank() && book.sha1 in checkedNoCover) {
+                // Skip books already verified to have no embedded cover or explicitly cleared by the user
+                if (book.coverPath.isNullOrBlank() &&
+                    (book.sha1 in checkedNoCover ||
+                        com.nightread.app.data.BookMetadataSyncStore.isCoverExplicitlyCleared(context, book.sha1))
+                ) {
                     continue
                 }
 
