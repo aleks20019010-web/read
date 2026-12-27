@@ -534,7 +534,7 @@ private fun GlassActionIcon(
 }
 
 @Composable
-private fun SelectionBatchActionsBar(
+internal fun SelectionBatchActionsBar(
     selectedCount: Int,
     allSelectedFavorite: Boolean,
     allSelectedWantToRead: Boolean,
