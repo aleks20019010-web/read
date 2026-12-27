@@ -129,6 +129,7 @@ class PreSyncLibraryScannerTest {
         db.deletedBookDao().deleteAllDeletedBooks()
         db.bookDao().deleteAllScannedFiles()
         db.bookCacheDao().deleteAll()
+        db.cloudFileDao().clearAll()
         createdExternalDirs.forEach { it.deleteRecursively() }
         createdExternalDirs.clear()
         File(Environment.getExternalStorageDirectory(), "Books").deleteRecursively()
@@ -242,6 +243,9 @@ class PreSyncLibraryScannerTest {
         val db = AppDatabase.getDatabase(context)
         assertEquals(0, db.bookDao().getBooksCount())
         assertEquals(0L, ScannerPreferences(context).getLastScanTime())
+
+        // Progress-and-notes-only defaults to true in SyncSettingsManager; disable it to test full book sync
+        SyncSettingsManager.setSyncProgressAndNotesOnly(context, false)
 
         val orchestrator = SyncOrchestrator(
             context = context,
