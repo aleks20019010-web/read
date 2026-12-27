@@ -10,6 +10,7 @@ import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.BookDao
 import com.nightread.app.data.BookDeduplicator
 import com.nightread.app.data.BookEntity
+import com.nightread.app.data.BookMetadataSyncStore
 import com.nightread.app.data.BookReadingStatus
 import com.nightread.app.data.BookRecommendationEngine
 import com.nightread.app.data.BookShelvesHelper

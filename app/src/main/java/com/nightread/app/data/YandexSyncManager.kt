@@ -197,6 +197,13 @@ class YandexSyncManager(private val context: Context) {
             val allCachedEntities = cloudFileDao.getAll()
             val cachedMap = allCachedEntities.associateBy { it.path }
 
+            PreSyncLibraryScannerHelper.ensureLocalLibraryScanned(
+                context = context,
+                bookDao = database.bookDao(),
+                progressAndNotesOnly = false,
+                onStatus = { status -> onProgress(status) }
+            )
+
             // Загружаем локальные книги для сопоставления по имени и названию
             val localBooksList = try { database.bookDao().getAllBooksSync() } catch (e: Exception) { emptyList() }
             val localBooksMapByName = HashMap<String, String>()

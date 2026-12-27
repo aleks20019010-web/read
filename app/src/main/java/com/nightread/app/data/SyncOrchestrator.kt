@@ -108,11 +108,21 @@ class SyncOrchestrator(
                 throw java.io.IOException("Не удалось проверить или создать папку прогресса ($providerLabel)")
             }
             checkCancellation()
-
-            progressTracker.startStage("Синхронизация прогресса", 0, "Чтение прогресса ($providerLabel)...")
             val db = AppDatabase.getDatabase(context)
             val bookDao = db.bookDao()
+            val progressAndNotesOnly = progressAndNotesOnlyOverride ?: SyncSettingsManager.isSyncProgressAndNotesOnly(context)
 
+            PreSyncLibraryScannerHelper.ensureLocalLibraryScanned(
+                context = context,
+                bookDao = bookDao,
+                progressAndNotesOnly = progressAndNotesOnly,
+                onStatus = { statusText ->
+                    progressTracker.startStage("Поиск локальных книг", 0, "$statusText ($providerLabel)")
+                }
+            )
+            checkCancellation()
+
+            progressTracker.startStage("Синхронизация прогресса", 0, "Чтение прогресса ($providerLabel)...")
             val manifestPath = backend.normalizePath("$syncFolder/sync_index.json")
             val cloudManifest = try {
                 val manifestStr = backend.downloadText(context, manifestPath)
@@ -474,8 +484,6 @@ class SyncOrchestrator(
                     }
                 }
             }
-
-            val progressAndNotesOnly = progressAndNotesOnlyOverride ?: SyncSettingsManager.isSyncProgressAndNotesOnly(context)
 
             checkCancellation()
             var updatedMetaRevisions: Map<String, Long> = cloudManifest?.metaRevisions.orEmpty()

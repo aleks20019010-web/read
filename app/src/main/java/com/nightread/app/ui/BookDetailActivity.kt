@@ -634,7 +634,7 @@ class BookDetailActivity : BaseActivity() {
                     tvCoverLetter.visibility = View.GONE
                 } else if (!book.filePath.isNullOrEmpty() &&
                     com.nightread.app.data.BookFormatHelper.isWebViewBook(book.filePath) &&
-                    !com.nightread.app.data.BookMetadataSyncStore.isCoverExplicitlyCleared(this, book.sha1)
+                    !com.nightread.app.data.BookMetadataSyncStore.isCoverExplicitlyCleared(this@BookDetailActivity, book.sha1)
                 ) {
                     ivCover.setImageDrawable(null)
                     tvCoverLetter.visibility = View.VISIBLE
