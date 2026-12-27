@@ -126,6 +126,7 @@ class PreSyncLibraryScannerTest {
         }
         val db = AppDatabase.getDatabase(context)
         db.bookDao().deleteAllBooks()
+        db.deletedBookDao().deleteAllDeletedBooks()
         db.bookDao().deleteAllScannedFiles()
         db.bookCacheDao().deleteAll()
         createdExternalDirs.forEach { it.deleteRecursively() }
@@ -254,32 +255,36 @@ class PreSyncLibraryScannerTest {
         val stats = orchestrator.syncInternal(finalizeUiState = false)
 
         // Pre-sync scan indexed both scattered books and saved scan timestamp
-        assertTrue(ScannerPreferences(context).getLastScanTime() > 0L)
+        val lastScanAfterSync = ScannerPreferences(context).getLastScanTime()
+        assertTrue("Expected lastScanTime > 0 after pre-sync scan, was $lastScanAfterSync", lastScanAfterSync > 0L)
 
         // Only cloud_only_book.fb2 was downloaded as a library book (not solaris.fb2 or renamed_on_cloud.fb2)
         assertEquals(1, stats.downloadedCount)
         assertEquals(0, stats.uploadedCount)
 
         // solaris.fb2 was matched in localBooksMapByName and never even needed a Stage 2 temp download!
-        assertFalse(backend.stage5OrShaDownloads.contains("/NightReadSync/solaris.fb2"))
+        assertFalse(
+            "solaris.fb2 should have been matched by filename without Stage 2 temp download",
+            backend.stage5OrShaDownloads.contains("/NightReadSync/solaris.fb2")
+        )
 
         val booksAfterSync = db.bookDao().getAllBooksSync()
         assertEquals(3, booksAfterSync.size)
 
         val syncedOne = db.bookDao().getBookBySha1(bookOneSha1)
-        assertNotNull(syncedOne)
+        assertNotNull("Expected solaris.fb2 ($bookOneSha1) to be indexed in DB", syncedOne)
         assertEquals(localBookOne.absolutePath, syncedOne!!.filePath)
         assertEquals(1234, syncedOne.currentProgressChar)
         assertEquals(4, syncedOne.currentPageIndex)
 
         val syncedTwo = db.bookDao().getBookBySha1(bookTwoSha1)
-        assertNotNull(syncedTwo)
+        assertNotNull("Expected god_hard.fb2 ($bookTwoSha1) to be indexed in DB", syncedTwo)
         assertEquals(localBookTwo.absolutePath, syncedTwo!!.filePath)
 
         // No duplicate files downloaded for scattered local books
         val defaultBooksDir = File(extRoot, "Books")
-        assertFalse(File(defaultBooksDir, "solaris.fb2").exists())
-        assertFalse(File(defaultBooksDir, "renamed_on_cloud.fb2").exists())
-        assertTrue(File(defaultBooksDir, "cloud_only_book.fb2").exists())
+        assertFalse("solaris.fb2 must not be duplicated in Books dir", File(defaultBooksDir, "solaris.fb2").exists())
+        assertFalse("renamed_on_cloud.fb2 must not be duplicated in Books dir", File(defaultBooksDir, "renamed_on_cloud.fb2").exists())
+        assertTrue("cloud_only_book.fb2 must be downloaded to Books dir", File(defaultBooksDir, "cloud_only_book.fb2").exists())
     }
 }

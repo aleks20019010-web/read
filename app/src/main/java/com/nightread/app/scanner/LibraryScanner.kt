@@ -40,9 +40,22 @@ class LibraryScanner(
         private var INSTANCE: LibraryScanner? = null
 
         fun getInstance(context: Context, bookDao: BookDao): LibraryScanner {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: LibraryScanner(context.applicationContext, bookDao).also {
-                    INSTANCE = it
+            val appContext = context.applicationContext ?: context
+            val current = INSTANCE
+            if (current != null && current.context === appContext && current.bookDao === bookDao) {
+                return current
+            }
+            return synchronized(this) {
+                val existing = INSTANCE
+                if (existing != null && existing.context === appContext && existing.bookDao === bookDao) {
+                    existing
+                } else {
+                    if (existing != null && existing.isScanning) {
+                        existing.cancelScanning()
+                    }
+                    LibraryScanner(appContext, bookDao).also {
+                        INSTANCE = it
+                    }
                 }
             }
         }
