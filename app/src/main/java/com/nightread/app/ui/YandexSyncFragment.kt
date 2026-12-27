@@ -187,7 +187,6 @@ class YandexSyncFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View? {
         val view = inflater.inflate(R.layout.fragment_sync, container, false)
-        GalaxyBgHelper.applyBackground(view)
 
         btnMenu = view.findViewById(R.id.header_btn_left)
         view.findViewById<TextView>(R.id.header_title)?.text = getString(R.string.drawer_sync)
