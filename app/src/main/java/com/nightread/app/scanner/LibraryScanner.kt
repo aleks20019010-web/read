@@ -1278,6 +1278,12 @@ class LibraryScanner(
                 null
             }
         }
+        val cachedRemoteOverrides = withContext(Dispatchers.IO) {
+            runCatching { BookMetadataSyncStore.loadCachedRemoteOverrides(context) }.getOrDefault(emptyList())
+        }
+        val cachedRemoteFlags = withContext(Dispatchers.IO) {
+            runCatching { LibraryFlagsSyncStore.loadCachedRemoteFlags(context) }.getOrDefault(emptyList())
+        }
 
         sortedBooks.chunked(BATCH_SIZE).forEachIndexed { _, batch ->
             if (!_isScanning.get()) {
@@ -1303,12 +1309,17 @@ class LibraryScanner(
                     addedCount += importResult.addedCount
                     skippedCount += (entities.size - importResult.addedCount).coerceAtLeast(0)
 
-                    if (importResult.addedCount > 0) {
+                    if (importResult.addedCount > 0 && (cachedRemoteOverrides.isNotEmpty() || cachedRemoteFlags.isNotEmpty())) {
                         val dupSet = importResult.duplicateFilePaths.mapTo(HashSet()) { normalizePathKey(it) }
                         for (entity in entities) {
                             val normPath = entity.filePath?.let { normalizePathKey(it) }
                             if (normPath != null && normPath in dupSet) continue
-                            applyCachedRemoteState(entity, sharedDeduplicationIndex)
+                            applyCachedRemoteState(
+                                entity = entity,
+                                dedupIndex = sharedDeduplicationIndex,
+                                preloadedOverrides = cachedRemoteOverrides,
+                                preloadedFlags = cachedRemoteFlags
+                            )
                         }
                     }
 
@@ -1333,7 +1344,12 @@ class LibraryScanner(
                             val isNew = bookDao.importOrUpdateBookReturningIsNew(entity)
                             if (isNew) {
                                 addedCount++
-                                applyCachedRemoteState(entity, sharedDeduplicationIndex)
+                                applyCachedRemoteState(
+                                    entity = entity,
+                                    dedupIndex = sharedDeduplicationIndex,
+                                    preloadedOverrides = cachedRemoteOverrides,
+                                    preloadedFlags = cachedRemoteFlags
+                                )
                             } else {
                                 skippedCount++
                                 entity.filePath?.let { path ->
@@ -1510,8 +1526,15 @@ class LibraryScanner(
 
     private suspend fun applyCachedRemoteState(
         entity: BookEntity,
-        dedupIndex: BookDeduplicationIndex? = null
+        dedupIndex: BookDeduplicationIndex? = null,
+        preloadedOverrides: List<com.nightread.app.data.BookMetadataOverrideSyncPayload>? = null,
+        preloadedFlags: List<com.nightread.app.data.LibraryBookFlagSyncPayload>? = null
     ) {
+        if (preloadedOverrides != null && preloadedOverrides.isEmpty() &&
+            preloadedFlags != null && preloadedFlags.isEmpty()
+        ) {
+            return
+        }
         runCatching {
             val stored = if (entity.sha1.isNotBlank()) bookDao.getBookBySha1(entity.sha1) ?: entity else entity
             val metaApplied = BookMetadataSyncStore.applyCachedOverrideOnBookReady(
@@ -1519,12 +1542,14 @@ class LibraryScanner(
                 book = stored,
                 backend = null,
                 profileFolder = null,
-                bookDao = bookDao
+                bookDao = bookDao,
+                preloadedCachedItems = preloadedOverrides
             )
             val fullyApplied = LibraryFlagsSyncStore.applyCachedFlagsOnBookReady(
                 context = context,
                 book = metaApplied,
-                bookDao = bookDao
+                bookDao = bookDao,
+                preloadedCachedItems = preloadedFlags
             )
             if (fullyApplied != stored) {
                 dedupIndex?.addOrUpdate(fullyApplied)

@@ -250,17 +250,22 @@ object LibraryFlagsSyncStore {
         return localChanged to remoteNeedsUpload
     }
 
+    internal fun loadCachedRemoteFlags(context: Context): List<LibraryBookFlagSyncPayload> {
+        return readCachedRemoteFlags(context.applicationContext ?: context)
+    }
+
     /**
      * Applies any previously synced remote Favorite / Want-to-Read flags to a book right after
-     * it is downloaded and inserted into Room.
+     * it is downloaded and inserted into Room or imported by LibraryScanner.
      */
     suspend fun applyCachedFlagsOnBookReady(
         context: Context,
         book: BookEntity,
-        bookDao: BookDao
+        bookDao: BookDao,
+        preloadedCachedItems: List<LibraryBookFlagSyncPayload>? = null
     ): BookEntity {
         val appCtx = context.applicationContext ?: context
-        val cachedItems = readCachedRemoteFlags(appCtx)
+        val cachedItems = preloadedCachedItems ?: readCachedRemoteFlags(appCtx)
         if (cachedItems.isEmpty()) return book
 
         val fn = book.filePath?.let { File(it).name } ?: "${book.title}.fb2"

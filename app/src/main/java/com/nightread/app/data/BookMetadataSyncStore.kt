@@ -522,20 +522,25 @@ object BookMetadataSyncStore {
         )
     }
 
+    internal fun loadCachedRemoteOverrides(context: Context): List<BookMetadataOverrideSyncPayload> {
+        return readCachedRemoteOverrides(context.applicationContext ?: context)
+    }
+
     /**
      * Applies any previously synced remote metadata/cover/shelf override to a book right after
      * it is downloaded and inserted into Room (e.g., when a new book arrives from cloud during
-     * Stage 5 of SyncOrchestrator / YandexSyncManager).
+     * Stage 5 of SyncOrchestrator or is imported by LibraryScanner).
      */
     suspend fun applyCachedOverrideOnBookReady(
         context: Context,
         book: BookEntity,
         backend: SyncBackend?,
         profileFolder: String?,
-        bookDao: BookDao
+        bookDao: BookDao,
+        preloadedCachedItems: List<BookMetadataOverrideSyncPayload>? = null
     ): BookEntity {
         val appCtx = context.applicationContext ?: context
-        val cachedItems = readCachedRemoteOverrides(appCtx)
+        val cachedItems = preloadedCachedItems ?: readCachedRemoteOverrides(appCtx)
         if (cachedItems.isEmpty()) return book
 
         val fn = book.filePath?.let { File(it).name } ?: "${book.title}.fb2"
