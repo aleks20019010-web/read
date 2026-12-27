@@ -599,10 +599,8 @@ object CloudProfileSyncHelper {
         val localTs = LibraryFlagsSyncStore.getLastUpdatedAt(context)
         val isDirty = forceUpload || SyncOutboxManager.isLibraryFlagsDirty(context)
 
-        if (!isDirty && knownRemoteTs > 0L && localTs >= knownRemoteTs) {
-            return localTs
-        }
-
+        // Always fetch library_flags.json (small JSON file): ProgressSyncWorker uploads it
+        // without refreshing sync_index.json, so knownRemoteTs can be stale and hide remote updates.
         val bookDao = AppDatabase.getDatabase(context).bookDao()
         val adapter = YandexDiskManager.moshi.adapter(SyncLibraryFlagsBundlePayload::class.java)
         val remotePath = backend.normalizePath("$profileFolder/library_flags.json")
@@ -630,13 +628,13 @@ object CloudProfileSyncHelper {
                     val bundle = LibraryFlagsSyncStore.exportSyncBundle(context, books)
                     if (backend.uploadJson(context, remotePath, adapter.toJson(bundle))) {
                         SyncOutboxManager.markLibraryFlagsSynced(context, syncStartedAt)
-                        maxOf(bundle.lastUpdated, remote.lastUpdated)
+                        maxOf(LibraryFlagsSyncStore.getLastUpdatedAt(context), bundle.lastUpdated, remote.lastUpdated)
                     } else {
                         throw TransientProfileUploadException("Failed uploading library_flags.json to ${backend.displayName}")
                     }
                 } else {
                     SyncOutboxManager.markLibraryFlagsSynced(context, syncStartedAt)
-                    maxOf(localTs, remote.lastUpdated)
+                    maxOf(LibraryFlagsSyncStore.getLastUpdatedAt(context), remote.lastUpdated)
                 }
             }
             is CloudTextResult.NotFound -> {

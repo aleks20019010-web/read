@@ -234,6 +234,112 @@ class SyncAndBackupIntegrationTest {
     }
 
     @Test
+    fun libraryFlagsSyncStore_cachesMissingBooksPreservesOnExportAndAppliesOnReady() = runBlocking {
+        val dao = AppDatabase.getDatabase(context).bookDao()
+        val missingSyncKey = SyncKeyHelper.getSyncKey("cloud_only.fb2", "remote-missing")
+        val remote = SyncLibraryFlagsBundlePayload(
+            version = 1,
+            lastUpdated = 5_000L,
+            items = listOf(
+                LibraryBookFlagSyncPayload(
+                    syncKey = missingSyncKey,
+                    sha1 = "remote-missing",
+                    title = "Облачная книга",
+                    author = "Автор Облака",
+                    isFavorite = true,
+                    isWantToRead = true,
+                    updatedAt = 5_000L
+                )
+            )
+        )
+
+        // 1) Merge when local library is empty -> must cache remote flag without losing it
+        val (emptyLocalChanged, emptyNeedsUpload) = LibraryFlagsSyncStore.mergeRemoteBundle(context, remote, dao)
+        assertFalse(emptyLocalChanged)
+        assertFalse(emptyNeedsUpload)
+
+        // 2) Insert another local book with an un-timestamped pre-sync favorite
+        val localOther = BookEntity(
+            sha1 = "local-other",
+            title = "Локальная книга",
+            author = "Локальный автор",
+            filePath = "/books/local_other.fb2",
+            isFavorite = true,
+            isWantToRead = false
+        )
+        dao.insertBook(localOther)
+
+        val exported = LibraryFlagsSyncStore.exportSyncBundle(context, dao.getAllBooksSync())
+        assertEquals(2, exported.items.size)
+        assertTrue(exported.items.any { it.sha1 == "remote-missing" && it.isFavorite && it.isWantToRead })
+        assertTrue(LibraryFlagsSyncStore.getBookFlagUpdatedAt(context, "local-other") > 0L)
+
+        // 3) Later the missing book arrives locally -> applyCachedFlagsOnBookReady restores its flags
+        val downloadedBook = BookEntity(
+            sha1 = "remote-missing",
+            title = "Облачная книга",
+            author = "Автор Облака",
+            filePath = "/books/cloud_only.fb2",
+            isFavorite = false,
+            isWantToRead = false
+        )
+        dao.insertBook(downloadedBook)
+        val applied = LibraryFlagsSyncStore.applyCachedFlagsOnBookReady(context, downloadedBook, dao)
+        assertTrue(applied.isFavorite)
+        assertTrue(applied.isWantToRead)
+        val stored = dao.getBookBySha1("remote-missing")!!
+        assertTrue(stored.isFavorite)
+        assertTrue(stored.isWantToRead)
+    }
+
+    @Test
+    fun cloudProfileSyncHelper_pullsNewerLibraryFlagsEvenWhenManifestTimestampIsStale() = runBlocking {
+        val dao = AppDatabase.getDatabase(context).bookDao()
+        val book = BookEntity(
+            sha1 = "stale-flag-book",
+            title = "Книга со старым манифестом",
+            author = "Автор",
+            filePath = "/books/stale_flag.fb2",
+            isFavorite = false,
+            isWantToRead = false
+        )
+        dao.insertBook(book)
+        LibraryFlagsSyncStore.recordFlagChange(context, book.sha1, timestamp = 1_000L)
+        SyncOutboxManager.markLibraryFlagsSynced(context, syncedAtMs = 1_500L)
+
+        val backend = FakeSyncBackend(configured = true, networkAvailable = true)
+        val flagsAdapter = YandexDiskManager.moshi.adapter(SyncLibraryFlagsBundlePayload::class.java)
+        val remoteBundle = SyncLibraryFlagsBundlePayload(
+            version = 1,
+            lastUpdated = 5_000L,
+            items = listOf(
+                LibraryBookFlagSyncPayload(
+                    syncKey = SyncKeyHelper.getSyncKey("stale_flag.fb2", book.sha1),
+                    sha1 = book.sha1,
+                    title = book.title,
+                    author = book.author,
+                    isFavorite = true,
+                    isWantToRead = true,
+                    updatedAt = 5_000L
+                )
+            )
+        )
+        backend.remoteFiles["/NightReadSync/Profile/library_flags.json"] = flagsAdapter.toJson(remoteBundle)
+
+        val staleManifest = SyncManifestPayload(libraryFlagsUpdatedAt = 1_000L)
+        val result = CloudProfileSyncHelper.syncAllProfileData(
+            context = context,
+            backend = backend,
+            knownManifest = staleManifest
+        )
+
+        val updated = dao.getBookBySha1(book.sha1)!!
+        assertTrue(updated.isFavorite)
+        assertTrue(updated.isWantToRead)
+        assertTrue(result.libraryFlagsUpdatedAt >= 5_000L)
+    }
+
+    @Test
     fun readingStatsManager_tracksSessionsAndMergesMonotonically() {
         // Under 10s ignored
         ReadingStatsManager.recordReadingSession(context, 5_000L)

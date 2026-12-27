@@ -944,11 +944,16 @@ class YandexSyncManager(private val context: Context) {
                                 runCatching {
                                     val inserted = database.bookDao().getBookBySha1(finalSha1) ?: candidateBook
                                     val yandexBackend = YandexSyncBackend(context)
-                                    BookMetadataSyncStore.applyCachedOverrideOnBookReady(
+                                    val metaApplied = BookMetadataSyncStore.applyCachedOverrideOnBookReady(
                                         context = context,
                                         book = inserted,
                                         backend = yandexBackend,
                                         profileFolder = yandexBackend.normalizePath("$syncFolder/Profile"),
+                                        bookDao = database.bookDao()
+                                    )
+                                    LibraryFlagsSyncStore.applyCachedFlagsOnBookReady(
+                                        context = context,
+                                        book = metaApplied,
                                         bookDao = database.bookDao()
                                     )
                                 }
