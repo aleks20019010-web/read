@@ -6,12 +6,13 @@
     android:background="@drawable/bg_widget_dark_glass"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="8dp">
 
     <ImageView
         android:id="@+id/widget_cover"
-        android:layout_width="48dp"
-        android:layout_height="68dp"
+        android:layout_width="40dp"
+        android:layout_height="56dp"
         android:background="#141B2D"
         android:contentDescription="@string/widget_continue_reading_label"
         android:scaleType="centerCrop"
