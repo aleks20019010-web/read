@@ -134,7 +134,7 @@ class SettingsFragment : Fragment() {
                             setStroke(strokePx, android.graphics.Color.parseColor("#E5C07B"))
                         } else {
                             setColor(android.graphics.Color.parseColor("#CC1C253B"))
-                            setStroke(strokePx, android.graphics.Color.parseColor("#33B0BEC5"))
+                            setStroke(strokePx, android.graphics.Color.parseColor("#38E5C07B"))
                         }
                     }
                     tv.setTextColor(

@@ -132,7 +132,7 @@
                     app:iconPadding="0dp"
                     app:iconSize="18dp"
                     app:iconTint="#E5C07B"
-                    app:strokeColor="@color/glass_stroke"
+                    app:strokeColor="#59E5C07B"
                     app:strokeWidth="1dp" />
             </LinearLayout>
 

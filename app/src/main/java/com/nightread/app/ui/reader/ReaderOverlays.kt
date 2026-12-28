@@ -852,7 +852,7 @@ private fun ReaderImageZoomOverlay(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = Color(0xFF141B2D).copy(alpha = 0.84f),
-            border = BorderStroke(0.8.dp, Color(0x47B0BEC5)),
+            border = BorderStroke(0.8.dp, Color(0x52E5C07B)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

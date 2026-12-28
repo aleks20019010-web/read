@@ -74,7 +74,7 @@ class SettingsBottomSheet : DialogFragment() {
                     setStroke(strokePx, Color.parseColor("#E5C07B"))
                 } else {
                     setColor(Color.parseColor("#CC1C253B"))
-                    setStroke(strokePx, Color.parseColor("#33B0BEC5"))
+                    setStroke(strokePx, Color.parseColor("#38E5C07B"))
                 }
             }
             tv?.setTextColor(Color.parseColor(if (selected) "#F3D69B" else "#CBD5E1"))
@@ -1113,7 +1113,7 @@ class SettingsBottomSheet : DialogFragment() {
         val cardBgHex = "#F5141B2D"
         val itemBgHex = "#F21C253B"
         val dividerHex = "#33B0BEC5"
-        val strokeHex = "#59B0BEC5"
+        val strokeHex = "#4DE5C07B"
         val textPrimaryHex = "#F1F5F9"
         val textSecondaryHex = "#94A3B8"
         val accentHex = "#E5C07B"

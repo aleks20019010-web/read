@@ -127,7 +127,7 @@
                         android:id="@+id/tvYandexAutoSyncStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/accent"
+                        android:textColor="#E5C07B"
                         android:textSize="11sp"
                         android:layout_marginTop="4dp"
                         android:visibility="gone" />
@@ -222,7 +222,7 @@
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:text="03:00"
-                    android:textColor="@color/accent"
+                    android:textColor="#E5C07B"
                     android:textSize="16sp"
                     android:textStyle="bold" />
             </RelativeLayout>
@@ -276,7 +276,7 @@
                         android:id="@+id/tvKaraDavAutoSyncStatus"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/accent"
+                        android:textColor="#E5C07B"
                         android:textSize="11sp"
                         android:layout_marginTop="4dp"
                         android:visibility="gone" />
@@ -370,7 +370,7 @@
                     android:layout_alignParentEnd="true"
                     android:layout_centerVertical="true"
                     android:text="03:00"
-                    android:textColor="@color/accent"
+                    android:textColor="#E5C07B"
                     android:textSize="16sp"
                     android:textStyle="bold" />
             </RelativeLayout>
@@ -401,7 +401,7 @@
                 app:iconGravity="textStart"
                 android:textColor="@color/text_primary"
                 app:backgroundTint="@color/glass_bg_90"
-                app:strokeColor="@color/glass_stroke"
+                app:strokeColor="#59E5C07B"
                 app:rippleColor="@color/accent_light"
                 app:cornerRadius="14dp"
                 app:iconTint="@color/text_primary" />
