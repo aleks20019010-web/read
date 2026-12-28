@@ -179,10 +179,15 @@ class QuotesFragment : Fragment() {
             }
         }
 
+        val btnClearSearch = view.findViewById<ImageButton>(R.id.btnClearQuotesSearch)
+        btnClearSearch?.setOnClickListener {
+            etSearch.setText("")
+        }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 searchQuery = s?.toString()?.trim().orEmpty()
+                btnClearSearch?.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
                 applyFiltersAndRender()
             }
             override fun afterTextChanged(s: Editable?) {}

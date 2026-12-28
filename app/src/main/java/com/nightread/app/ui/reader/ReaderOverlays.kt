@@ -229,7 +229,7 @@ internal fun BoxScope.ReaderNextSeriesCard(
 @Composable
 internal fun BoxScope.ReaderStatusBarOverlay(
     visible: Boolean,
-    readingThemeStr: String,
+    isNightNow: Boolean,
     isStatusBarShowTimeLeft: Boolean,
     remainingTimeLabel: String,
     currentWebViewPage: Int,
@@ -248,7 +248,6 @@ internal fun BoxScope.ReaderStatusBarOverlay(
                 delay(30_000L)
             }
         }
-        val isNightNow = SettingsManager.isNightTheme(readingThemeStr.lowercase())
         val statusColor = if (isNightNow) Color(0xFFA8A49B).copy(alpha = 0.6f) else Color(0xFF3E3529).copy(alpha = 0.65f)
         val pct = if (totalWebViewPages > 1) ((currentWebViewPage + 1) * 100 / totalWebViewPages).coerceIn(0, 100) else 0
         Row(
