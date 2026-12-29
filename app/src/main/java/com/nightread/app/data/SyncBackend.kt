@@ -1091,7 +1091,7 @@ object CloudProgressSyncHelper {
             }
             val dedupIndex = BookDeduplicationIndex(localBooksList)
 
-            val readerPrefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+            val readerPrefs = context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
             val safeProgressManager = SafeProgressManager.getInstance(context)
 
             val orderedProgress = cloudProgressMap.values.sortedWith(
@@ -1160,7 +1160,7 @@ object CloudProgressSyncHelper {
 
                         readerPrefs.edit()
                             .putInt("book_page_${localBook.sha1}", resolved.pageIndex)
-                            .putInt("book_char_offset_${localBook.sha1}", resolved.charOffset)
+                            .putInt(SettingsManager.bookCharOffsetKey(localBook.sha1), resolved.charOffset)
                             .putLong("book_last_timestamp_${localBook.sha1}", resolved.lastReadTime)
                             .apply()
                         safeProgressManager.saveProgressWithTimestamp(

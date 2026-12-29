@@ -2,11 +2,9 @@ package com.nightread.app.scanner
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Environment
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.security.MessageDigest
 
 class ScannerPreferences(private val context: Context) {

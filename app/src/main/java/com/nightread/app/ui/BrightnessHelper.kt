@@ -1,7 +1,6 @@
 package com.nightread.app.ui
 
 import android.app.Activity
-import android.view.WindowManager
 
 object BrightnessHelper {
     fun setBrightness(activity: Activity, brightness: Float) {

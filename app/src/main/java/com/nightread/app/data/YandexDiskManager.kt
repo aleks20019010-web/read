@@ -2,17 +2,12 @@ package com.nightread.app.data
 
 import android.content.Context
 import android.util.Log
-import com.nightread.app.service.NewCoverExtractor
-import com.nightread.app.service.Fb2Parser
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import okhttp3.MediaType.Companion.toMediaType
@@ -99,8 +94,8 @@ object YandexDiskManager {
     private const val KEY_TOKEN = "oauth_token"
     private const val BASE_URL = "https://cloud-api.yandex.net/"
 
-    // Placeholder Client ID for Yandex OAuth. Users can replace this with their own.
-    const val CLIENT_ID = "bfdea73d1e6242ba826f15d9d0374005"
+    // Client ID comes from BuildConfig.YANDEX_CLIENT_ID (defined once in app/build.gradle.kts).
+    val CLIENT_ID: String = com.nightread.app.BuildConfig.YANDEX_CLIENT_ID
 
     val moshi = Moshi.Builder()
         .add(KotlinJsonAdapterFactory())
@@ -878,10 +873,10 @@ object YandexDiskManager {
                                             totalChars = resolved.totalChars,
                                             timestamp = resolved.lastReadTime
                                         )
-                                        context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+                                        context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
                                             .edit()
                                             .putInt("book_page_${localBook.sha1}", resolved.pageIndex)
-                                            .putInt("book_char_offset_${localBook.sha1}", resolved.charOffset)
+                                            .putInt(SettingsManager.bookCharOffsetKey(localBook.sha1), resolved.charOffset)
                                             .putLong("book_last_timestamp_${localBook.sha1}", resolved.lastReadTime)
                                             .apply()
                                         SafeProgressManager.getInstance(context).saveProgressWithTimestamp(

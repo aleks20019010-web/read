@@ -52,7 +52,8 @@ object ReaderWebViewEngine {
             paragraphIndentDp = paragraphIndentDp,
             letterSpacingEm = letterSpacingEm,
             wordSpacingEm = wordSpacingEm,
-            bookId = bookId
+            bookId = bookId,
+            context = context
         )
     }
 }

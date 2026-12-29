@@ -401,7 +401,7 @@ class SyncOrchestrator(
 
             checkCancellation()
             // Apply merged cloud progress to local DB, SharedPreferences, and SafeProgressManager
-            val readerPrefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+            val readerPrefs = context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
             val safeProgressManager = SafeProgressManager.getInstance(context)
             val syncDeviceId = SyncSettingsManager.getDeviceId(context)
             val protectedLocalSha1s = HashSet<String>()
@@ -457,7 +457,7 @@ class SyncOrchestrator(
                         localDedupIndex.addOrUpdate(updatedLocalBook)
                         readerPrefs.edit()
                             .putInt("book_page_${localBook.sha1}", resolved.pageIndex)
-                            .putInt("book_char_offset_${localBook.sha1}", resolved.charOffset)
+                            .putInt(SettingsManager.bookCharOffsetKey(localBook.sha1), resolved.charOffset)
                             .putLong("book_last_timestamp_${localBook.sha1}", resolved.lastReadTime)
                             .apply()
                         safeProgressManager.saveProgressWithTimestamp(
@@ -1116,7 +1116,7 @@ class SyncOrchestrator(
                                                         if (merged.lastReadTime > dupMatch.existing.lastReadTime && BookReadingStatus.hasStartedReading(merged)) {
                                                             readerPrefs.edit()
                                                                 .putInt("book_page_${merged.sha1}", merged.currentPageIndex)
-                                                                .putInt("book_char_offset_${merged.sha1}", merged.currentProgressChar)
+                                                                .putInt(SettingsManager.bookCharOffsetKey(merged.sha1), merged.currentProgressChar)
                                                                 .putLong("book_last_timestamp_${merged.sha1}", merged.lastReadTime)
                                                                 .apply()
                                                             safeProgressManager.saveProgressWithTimestamp(
@@ -1192,7 +1192,7 @@ class SyncOrchestrator(
                                                         }
                                                         readerPrefs.edit()
                                                             .putInt("book_page_$savedSha1", resolvedCloud.pageIndex)
-                                                            .putInt("book_char_offset_$savedSha1", resolvedCloud.charOffset)
+                                                            .putInt(SettingsManager.bookCharOffsetKey(savedSha1), resolvedCloud.charOffset)
                                                             .putLong("book_last_timestamp_$savedSha1", resolvedCloud.lastReadTime)
                                                             .apply()
                                                         safeProgressManager.saveProgressWithTimestamp(

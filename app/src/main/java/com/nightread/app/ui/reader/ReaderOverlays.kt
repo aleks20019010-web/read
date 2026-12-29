@@ -77,7 +77,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.nightread.app.data.BookEntity
-import com.nightread.app.data.SettingsManager
 import com.nightread.app.ui.CustomToast
 import com.nightread.app.ui.customlayout.ReaderChapter
 import kotlinx.coroutines.delay

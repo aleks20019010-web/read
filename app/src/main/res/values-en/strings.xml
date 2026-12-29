@@ -1,23 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NightRead</string>
-    <string name="unknown_author">Unknown</string>
-    <string name="unknown_series">Unknown series</string>
     <string name="unknown_title">Unknown</string>
-    <string name="local_txt">Local TXT</string>
-    <string name="yandex_client_id">bfdea73d1e6242ba826f15d9d0374005</string>
-    <string name="auto_light_night_title">Auto Theme</string>
-    <string name="auto_light_night_desc">Change theme based on light sensor (Sepia/Night)</string>
     <string name="auto_brightness_title">Auto-Brightness</string>
     <string name="auto_brightness_desc">Automatically adjust screen brightness using ambient light sensor</string>
     <string name="amber_filter_title">Eye Protection</string>
     <string name="amber_filter_desc">Warm amber filter (Blue Light Filter)</string>
     <string name="amber_filter_intensity">Filter intensity</string>
-    <string name="sleep_timer_title">Sleep Timer</string>
-    <string name="sleep_timer_desc">Pauses narration and keeps your place in the book</string>
-    <string name="sleep_timer_duration">Time to shutdown</string>
-    <string name="shake_to_extend_title">Shake to Extend</string>
-    <string name="shake_to_extend_desc">Shake your phone to add 10 minutes</string>
     <string name="extra_dim_title">Extra Dim</string>
     <string name="extra_dim_desc">Dim screen below system minimum</string>
     <string name="extra_dim_intensity">Dim level</string>
@@ -28,31 +17,14 @@
     <string name="bedtime_mode_activated">Bedtime Mode activated! Happy reading 🌙</string>
     
     <!-- Stats & Achievements strings -->
-    <string name="stats_title">Stats &amp; Achievements</string>
-    <string name="stats_rank_title">Your Nightly Rank</string>
-    <string name="stats_points">Experience Points: %1$d</string>
-    <string name="stats_next_rank">To next rank: %1$d XP</string>
-    <string name="stats_total_books">Total Books</string>
-    <string name="stats_completed_books">Completed</string>
-    <string name="stats_in_progress_books">In Progress</string>
-    <string name="stats_favorites_books">Favorites</string>
-    <string name="stats_want_to_read">Want to Read</string>
-    <string name="stats_bookmarks">Bookmarks</string>
-    <string name="stats_notes">Notes</string>
-    <string name="stats_categories">Popular Genres</string>
-    <string name="stats_achievements_title">Nightly Achievements</string>
-    <string name="stats_ach_unlocked_status">Unlocked 🌟</string>
-    <string name="stats_ach_locked_status">Locked 🔒</string>
 
     <!-- Navigation Drawer -->
     <string name="drawer_library">Library</string>
     <string name="drawer_reading">Reading</string>
     <string name="drawer_read">Completed</string>
-    <string name="drawer_bookmarks">Bookmarks</string>
     <string name="drawer_favorites">Favorites</string>
     <string name="drawer_new_books">New Arrivals</string>
     <string name="drawer_want_to_read">Want to Read</string>
-    <string name="drawer_stats_achievements">Stats &amp; Achievements</string>
     <string name="drawer_sync">Synchronization</string>
     <string name="drawer_settings">Settings</string>
 
@@ -65,31 +37,20 @@
     <string name="language_german">Deutsch</string>
 
     <!-- Settings Screen -->
-    <string name="settings_section_appearance">APPEARANCE &amp; THEME</string>
-    <string name="settings_auto_theme">Auto Theme Switch</string>
-    <string name="settings_auto_theme_desc">Automatically toggle night theme (from 20:00 to 06:00)</string>
-    <string name="settings_dali_theme">Dalí Surrealism Theme</string>
-    <string name="settings_dali_theme_desc">Enable Salvador Dalí surrealism theme (disables auto-theme)</string>
-    <string name="settings_section_sync">SYNCHRONIZATION</string>
     <string name="settings_yandex_sync_title">Yandex Disk: Auto-Sync</string>
     <string name="settings_yandex_sync_desc">Background sync with Yandex Disk</string>
     <string name="settings_karadav_sync_title">KaraDAV (PC): Auto-Sync</string>
     <string name="settings_karadav_sync_desc">Background sync with home PC over Wi-Fi / LAN</string>
     <string name="settings_auto_sync">Auto-Sync</string>
-    <string name="settings_auto_sync_desc">Sync books in the background</string>
     <string name="settings_sync_period">Auto-Sync Period</string>
     <string name="settings_sync_period_desc">How often to run background synchronization</string>
     <string name="settings_sync_time">Start Time</string>
     <string name="settings_sync_time_desc">Preferred start time (at night)</string>
     <string name="settings_section_library">LIBRARY SETTINGS</string>
-    <string name="settings_select_background">Select Background from Gallery</string>
     <string name="settings_pick_bg_dialog_title">Select Background</string>
-    <string name="settings_pick_bg_dialog_msg">Choose an image from gallery. Recommended resolution: 1080×1920 pixels (portrait, 9:16). JPG, PNG, or WebP formats supported.</string>
-    <string name="settings_pick_bg_dialog_positive">Choose</string>
     <string name="settings_scan_library">Scan Library</string>
     <string name="settings_manual_import">Manual Import</string>
     <string name="settings_delete_duplicates">Find &amp; Delete Duplicate Books</string>
-    <string name="settings_section_cleanup">CLEANUP &amp; RECOVERY</string>
     <string name="settings_reset_cache">Reset Scan Cache</string>
     <string name="settings_clear_library">Clear Library</string>
     <string name="settings_clear_library_confirm_title">Clear Library?</string>
@@ -145,9 +106,6 @@
     <string name="title_new_books">New Arrivals</string>
 
     <!-- Bottom Sheet Reader Settings -->
-    <string name="bs_line_spacing_label">Line Spacing</string>
-    <string name="bs_auto_detect">Auto-detect</string>
-    <string name="bs_background_search">Search books in background</string>
 
     <!-- Main Splash -->
     <string name="app_subtitle">ATMOSPHERE OF MIDNIGHT</string>
@@ -157,7 +115,6 @@
     <string name="app_init_loading">Initializing application...</string>
 
     <!-- Bottom Sheet Settings -->
-    <string name="bs_color_scheme">Color Scheme</string>
     <string name="bs_font">Font</string>
     <string name="bs_theme">Theme</string>
     <string name="bs_page_animation">Page Animation</string>
@@ -165,37 +122,12 @@
     <string name="bs_font_size">Font Size</string>
     <string name="bs_font_weight">Font Weight</string>
     <string name="bs_line_spacing">Line Spacing</string>
-    <string name="bs_haptic_feedback">Haptic Feedback</string>
-    <string name="bs_haptic_feedback_desc">Pleasant microvibrations on page turning and actions</string>
-    <string name="bs_normal_weight">Normal</string>
-    <string name="bs_medium_weight">Medium</string>
-    <string name="bs_bold_weight">Bold</string>
-    <string name="bs_extrabold_weight">Extra Bold</string>
-    <string name="bs_minutes">min</string>
-    <string name="warning_swipe_to_exit">Swipe again to exit</string>
-    <string name="toast_prev_sync_interrupted">Previous background sync was interrupted</string>
 
     <!-- Book Detail Screen -->
-    <string name="book_detail_generate_ai">Generate Annotation (AI)</string>
-    <string name="book_detail_read_more">...read more</string>
-    <string name="book_detail_ai_functions">AI FUNCTIONS</string>
-    <string name="book_detail_summary">Book Summary</string>
-    <string name="book_detail_characters">Book Characters</string>
-    <string name="book_detail_info_section">INFORMATION</string>
-    <string name="book_detail_doc_lang">Document Language</string>
-    <string name="book_detail_bookmark_time">Current bookmark and last read time</string>
-    <string name="book_detail_file_format">File format and size</string>
-    <string name="book_detail_file_sha">Document SHA-1 ID</string>
-    <string name="book_detail_file_copies">Document file copies</string>
-    <string name="book_detail_read_button">READ</string>
 
     <!-- Reading Screen -->
-    <string name="reading_chapter_toc">Chapter Contents</string>
 
     <!-- Item Achievement -->
-    <string name="achievement_default_title">Title</string>
-    <string name="achievement_default_desc">Achievement description...</string>
-    <string name="achievement_unlocked">Unlocked 🌟</string>
 
     <!-- Bug Report -->
     <string name="settings_bug_report_btn">Report a Bug / Feedback</string>
@@ -238,14 +170,9 @@
     <string name="tts_action_stop">Close</string>
 
     <!-- Reading Time & Smart TTS Cards -->
-    <string name="card_reading_info_title">Reading time &amp; bar</string>
-    <string name="card_reading_info_desc">Adaptive estimate for chapter and book end</string>
-    <string name="status_bar_time_left_title">Time left in chapter &amp; book</string>
-    <string name="status_bar_time_left_desc">Show estimate in status bar and reader panel</string>
     <string name="reading_pace_format">Pace: ~%1$d wpm</string>
     <string name="reading_pace_reset">Reset</string>
     <string name="reading_pace_reset_done">Reading pace reset to default</string>
-    <string name="card_tts_sleep_title">Smart TTS sleep &amp; stop</string>
     <string name="tts_fade_out_title">Smooth volume fade-out</string>
     <string name="tts_fade_out_desc">Lowers volume over last 60 s of sleep timer</string>
     <string name="tts_stop_chapter_end_title">Stop at end of chapter</string>
@@ -256,20 +183,9 @@
     <string name="tts_pronunciation_dict_action">Edit</string>
 
     <!-- Reader Settings Categories -->
-    <string name="bs_cat_theme_light">Theme &amp; light</string>
-    <string name="bs_cat_typography">Text &amp; font</string>
-    <string name="bs_cat_layout">Layout &amp; page</string>
-    <string name="bs_cat_reading">Reading &amp; status</string>
-    <string name="bs_cat_audio_sleep">Audio &amp; sleep</string>
-    <string name="bs_section_sleep_timer">Sleep timer</string>
     <string name="bs_back">Back</string>
 
     <!-- Footnotes & Illustrations Settings -->
-    <string name="bs_section_footnotes_media">Footnotes &amp; illustrations</string>
-    <string name="footnote_popup_title">Footnote popups</string>
-    <string name="footnote_popup_desc">Open notes and footnotes over the page without losing your place</string>
-    <string name="image_zoom_title">Illustration zoom</string>
-    <string name="image_zoom_desc">Tap an illustration in the book to open interactive zoom</string>
 
     <!-- Book Detail Status & Shelves -->
     <string name="cancel">Cancel</string>
@@ -303,9 +219,7 @@
     <string name="library_group_series_toggle">Group by series</string>
     <string name="library_group_series_enabled_toast">Series grouped</string>
     <string name="library_group_series_disabled_toast">Showing individual books</string>
-    <string name="library_series_count_short">%1$d bks</string>
     <string name="library_series_card_subtitle">Series • %1$d/%2$d read</string>
-    <string name="library_series_row_meta">Series • %1$d books • %2$d/%3$d read</string>
     <string name="batch_action_shelves">Shelves</string>
     <string name="batch_action_status">Status</string>
     <string name="batch_action_delete">Delete</string>
@@ -348,7 +262,6 @@
     <string name="opds_read_now">Read now</string>
 
     <!-- Reader Tap-Zone Schemes -->
-    <string name="bs_tap_zone_scheme">Tap-zone layout</string>
     <string name="tap_zone_classic">Classic (edges &amp; center)</string>
     <string name="tap_zone_classic_desc">Left edge goes back, right goes forward, center toggles menu</string>
     <string name="tap_zone_one_hand">One-handed (right &amp; bottom next)</string>
@@ -364,8 +277,6 @@
     <string name="recommended_empty_title">No books to recommend yet</string>
     <string name="recommended_empty_subtitle">Add unread books to your library or finish a few reads for personalized picks.</string>
     <string name="recommended_open_library">Open library</string>
-    <string name="recommended_untitled">Untitled</string>
-    <string name="recommended_unknown_author">Unknown author</string>
 
     <!-- Book Metadata & Cover Editor -->
     <string name="book_edit_action">Edit book</string>

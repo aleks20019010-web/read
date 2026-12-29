@@ -66,7 +66,6 @@ import com.nightread.app.data.NoteManager
 import com.nightread.app.data.PositionHistoryManager
 import com.nightread.app.data.ReaderDocumentCache
 import com.nightread.app.data.ReaderTtsManager
-import com.nightread.app.data.ReaderTtsState
 import com.nightread.app.data.ReadingPositionAnchorHelper
 import com.nightread.app.data.ReadingTimeEstimator
 import com.nightread.app.data.RoomReadingProgressRepository
@@ -79,7 +78,6 @@ import com.nightread.app.service.ProgressSyncWorker
 import com.nightread.app.ui.BookReaderActivity
 import com.nightread.app.ui.BookmarksListBottomSheet
 import com.nightread.app.ui.BrightnessHelper
-import com.nightread.app.ui.NoteActionDialogs
 import com.nightread.app.ui.SelectionBottomSheet
 import com.nightread.app.ui.SettingsBottomSheet
 import com.nightread.app.ui.ThemeType
@@ -595,7 +593,7 @@ internal class ReaderSessionState(
     fun toggleDayNightFromCornerTap() {
         val currentTheme = SettingsManager.getReadingTheme(context).lowercase()
         val isCurrentlyNight = SettingsManager.isNightTheme(currentTheme) || currentTheme == "amoled"
-        val prefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
         if (isCurrentlyNight) {
             val savedDayTheme = prefs.getString("user_preferred_day_theme", null)
                 ?.takeIf {
@@ -1335,8 +1333,8 @@ internal fun rememberReaderSessionState(
             val bookEntity = database.bookDao().getBookBySha1(sha1)
             loadedBookTotalChars = bookEntity?.totalCharacters ?: 0
             val progress = progressRepository.getProgress(sha1)
-            val readerPrefs = context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
-            val spOffset = readerPrefs.getInt("book_char_offset_$sha1", 0)
+            val readerPrefs = context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
+            val spOffset = readerPrefs.getInt(SettingsManager.bookCharOffsetKey(sha1), 0)
             val spPage = readerPrefs.getInt("book_page_$sha1", 0)
             val spTimestamp = readerPrefs.getLong("book_last_timestamp_$sha1", 0L)
             val safeRecord = SafeProgressManager.getInstance(context).loadProgressRecord(sha1)
@@ -1473,10 +1471,10 @@ internal fun rememberReaderSessionState(
                 textOffset = effectiveOffset,
                 timestamp = now
             )
-            context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
+            context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
                 .putInt("book_page_$sha1", state.currentWebViewPage)
                 .putInt("book_total_pages_$sha1", state.totalWebViewPages)
-                .putInt("book_char_offset_$sha1", effectiveOffset)
+                .putInt(SettingsManager.bookCharOffsetKey(sha1), effectiveOffset)
                 .putLong("book_last_timestamp_$sha1", now)
                 .apply()
             SafeProgressManager.getInstance(context).saveLastOpenedBookId(sha1)
@@ -1528,10 +1526,10 @@ internal fun rememberReaderSessionState(
 
                 val appContext = context.applicationContext
                 val suppressLastBook = (context as? BookReaderActivity)?.suppressLastBookRecord == true
-                appContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
+                appContext.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
                     .putInt("book_page_$sha1", pageToSave)
                     .putInt("book_total_pages_$sha1", totalToSave)
-                    .putInt("book_char_offset_$sha1", quickEffectiveOffset)
+                    .putInt(SettingsManager.bookCharOffsetKey(sha1), quickEffectiveOffset)
                     .putLong("book_last_timestamp_$sha1", now)
                     .apply()
                 readerPersistenceScope.launch {
@@ -1584,10 +1582,10 @@ internal fun rememberReaderSessionState(
                                 textOffset = effectiveOffset,
                                 timestamp = now
                             )
-                            appContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
+                            appContext.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
                                 .putInt("book_page_$sha1", pageToSave)
                                 .putInt("book_total_pages_$sha1", totalToSave)
-                                .putInt("book_char_offset_$sha1", effectiveOffset)
+                                .putInt(SettingsManager.bookCharOffsetKey(sha1), effectiveOffset)
                                 .putLong("book_last_timestamp_$sha1", now)
                                 .apply()
                             if (!suppressLastBook) {

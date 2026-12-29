@@ -1732,9 +1732,9 @@ class YandexSyncFragment : Fragment() {
                         totalChars = totalChars,
                         timestamp = ts
                     )
-                    appCtx.getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE).edit()
+                    appCtx.getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE).edit()
                         .putInt("book_page_$sha1", page)
-                        .putInt("book_char_offset_$sha1", offset)
+                        .putInt(SettingsManager.bookCharOffsetKey(sha1), offset)
                         .putLong("book_last_timestamp_$sha1", ts)
                         .apply()
                     runCatching {

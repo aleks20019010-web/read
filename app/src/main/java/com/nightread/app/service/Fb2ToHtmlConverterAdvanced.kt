@@ -1,6 +1,7 @@
 package com.nightread.app.service
 
 import android.util.Log
+import com.nightread.app.data.ReaderFontCatalog
 import org.xml.sax.Attributes
 import org.xml.sax.helpers.DefaultHandler
 import java.io.ByteArrayInputStream
@@ -41,19 +42,7 @@ object Fb2ToHtmlConverterAdvanced {
             saxParser.parse(inputStream, handler)
 
             // Dynamic Font Style mapping
-            val cssFontFamily = when (fontFamily.trim().lowercase()) {
-                "merriweather" -> "'NR-Merriweather', 'Noto Serif', serif"
-                "literata" -> "'NR-Literata', 'Noto Serif', serif"
-                "lora" -> "'NR-Lora', 'Noto Serif', serif"
-                "eb garamond", "eb_garamond", "garamond" -> "'NR-EBGaramond', 'Noto Serif', serif"
-                "pt serif", "pt_serif" -> "'NR-PTSerif', 'Noto Serif', serif"
-                "spectral" -> "'NR-Spectral', 'Noto Serif', serif"
-                "roboto condensed", "sans-serif-condensed" -> "'NR-RobotoCondensed', sans-serif"
-                "roboto", "sans serif", "sansserif", "sans-serif" -> "'NR-Roboto', sans-serif"
-                "georgia", "serif", "times new roman" -> "Georgia, 'Noto Serif', serif"
-                "monospace", "jetbrains mono", "jetbrains_mono" -> "'NR-JetBrainsMono', monospace"
-                else -> "'NR-Merriweather', 'Noto Serif', serif"
-            }
+            val cssFontFamily = ReaderFontCatalog.resolveConverterCssFontStack(fontFamily)
 
             // Theme colors mapping
             val (bgColor, textColor) = when (theme.lowercase()) {
@@ -83,15 +72,7 @@ object Fb2ToHtmlConverterAdvanced {
                 <head>
                     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
                     <style>
-                        @font-face { font-family: 'NR-Merriweather'; src: url('https://nightread.fonts/merriweather.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-Literata'; src: url('https://nightread.fonts/literata.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-Lora'; src: url('https://nightread.fonts/lora.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-EBGaramond'; src: url('https://nightread.fonts/eb_garamond.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-PTSerif'; src: url('https://nightread.fonts/pt_serif.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-Spectral'; src: url('https://nightread.fonts/spectral.ttf') format('truetype'); font-weight: 400; font-style: normal; }
-                        @font-face { font-family: 'NR-Roboto'; src: url('https://nightread.fonts/roboto.ttf') format('truetype'); font-weight: 100 900; font-style: normal; }
-                        @font-face { font-family: 'NR-RobotoCondensed'; src: url('https://nightread.fonts/roboto_condensed.ttf') format('truetype'); font-weight: 100 900; font-style: normal; }
-                        @font-face { font-family: 'NR-JetBrainsMono'; src: url('https://nightread.fonts/jetbrains_mono.ttf') format('truetype'); font-weight: 100 900; font-style: normal; }
+${ReaderFontCatalog.fontFacesCss(indent = "                        ")}
                         :root {
                             --bg-color: $bgColor;
                             --text-color: $textColor;
@@ -377,18 +358,7 @@ object Fb2ToHtmlConverterAdvanced {
 
                             document.body.style.transition = 'font-size 0.5s ease-in-out, line-height 0.5s ease-in-out';
                             
-                            var nf = (newFamily || "").trim().toLowerCase();
-                            var cssFontFamily = "'NR-Merriweather', 'Noto Serif', serif";
-                            if (nf === "merriweather") cssFontFamily = "'NR-Merriweather', 'Noto Serif', serif";
-                            else if (nf === "literata") cssFontFamily = "'NR-Literata', 'Noto Serif', serif";
-                            else if (nf === "lora") cssFontFamily = "'NR-Lora', 'Noto Serif', serif";
-                            else if (nf === "eb garamond" || nf === "eb_garamond" || nf === "garamond") cssFontFamily = "'NR-EBGaramond', 'Noto Serif', serif";
-                            else if (nf === "pt serif" || nf === "pt_serif") cssFontFamily = "'NR-PTSerif', 'Noto Serif', serif";
-                            else if (nf === "spectral") cssFontFamily = "'NR-Spectral', 'Noto Serif', serif";
-                            else if (nf === "roboto condensed" || nf === "sans-serif-condensed") cssFontFamily = "'NR-RobotoCondensed', sans-serif";
-                            else if (nf === "roboto" || nf === "sans serif" || nf === "sansserif" || nf === "sans-serif") cssFontFamily = "'NR-Roboto', sans-serif";
-                            else if (nf === "georgia" || nf === "serif" || nf === "times new roman") cssFontFamily = "Georgia, 'Noto Serif', serif";
-                            else if (nf === "monospace" || nf === "jetbrains mono" || nf === "jetbrains_mono") cssFontFamily = "'NR-JetBrainsMono', monospace";
+${ReaderFontCatalog.converterResolveFontJs(indent = "                            ")}
                             
                             document.body.style.fontFamily = cssFontFamily;
                             document.body.style.fontSize = newSize + 'px';

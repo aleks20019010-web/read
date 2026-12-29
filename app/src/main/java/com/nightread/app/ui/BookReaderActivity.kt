@@ -13,7 +13,6 @@ import com.nightread.app.data.NoteManager
 import com.nightread.app.data.SettingsManager
 import com.nightread.app.data.DictionaryDownloader
 import android.content.Intent
-import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -388,9 +387,9 @@ class BookReaderActivity : FragmentActivity() {
                         totalChars = totalChars,
                         timestamp = timestamp
                     )
-                    getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE).edit()
+                    getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE).edit()
                         .putInt("book_page_$sha1", targetPage)
-                        .putInt("book_char_offset_$sha1", targetOffset)
+                        .putInt(SettingsManager.bookCharOffsetKey(sha1), targetOffset)
                         .putLong("book_last_timestamp_$sha1", timestamp)
                         .apply()
                     runCatching {
@@ -799,8 +798,8 @@ class BookReaderActivity : FragmentActivity() {
             }
         }
         if (openedBookSha1.isNotEmpty() && !hasBookLoadError) {
-            val sp = getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE)
-            val savedOffset = sp.getInt("book_char_offset_$openedBookSha1", -1)
+            val sp = getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+            val savedOffset = sp.getInt(SettingsManager.bookCharOffsetKey(openedBookSha1), -1)
             val savedPage = sp.getInt("book_page_$openedBookSha1", 0)
             val offset = if (hasCurrentCharOffsetUpdate) currentCharOffset else savedOffset
             val page = if (hasCurrentCharOffsetUpdate) currentPageIndex else savedPage
@@ -813,7 +812,7 @@ class BookReaderActivity : FragmentActivity() {
                 val offsetChanged = safeOffset != savedOffset.coerceAtLeast(0) || safePage != savedPage.coerceAtLeast(0)
                 val ts = if (!offsetChanged && existingTs > 0L) existingTs else System.currentTimeMillis()
                 sp.edit()
-                    .putInt("book_char_offset_$openedBookSha1", safeOffset)
+                    .putInt(SettingsManager.bookCharOffsetKey(openedBookSha1), safeOffset)
                     .putInt("book_page_$openedBookSha1", safePage)
                     .putLong("book_last_timestamp_$openedBookSha1", ts)
                     .apply()

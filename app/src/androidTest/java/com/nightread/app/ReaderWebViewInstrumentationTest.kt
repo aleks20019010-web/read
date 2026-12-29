@@ -36,6 +36,7 @@ class ReaderWebViewInstrumentationTest {
         val noteRef = AtomicReference<String?>(null)
         val highlightRef = AtomicReference<Int?>(null)
 
+        val context = instrumentation.targetContext
         val html = ReaderWebViewPaginator.sanitizeAndWrapHtml(
             rawText = "Глава 1\nНочной ветер тихо шумел за окном. Читатель перевернул страницу.",
             fontFamily = "serif",
@@ -45,13 +46,13 @@ class ReaderWebViewInstrumentationTest {
             textColorHex = "#E5E7EB",
             bgColorHex = "#0F1523",
             viewportWidth = 1080,
-            viewportHeight = 1920
+            viewportHeight = 1920,
+            context = context
         )
 
         var webViewRef: WebView? = null
         try {
             instrumentation.runOnMainSync {
-                val context = instrumentation.targetContext
                 val webView = WebView(context)
                 webView.settings.javaScriptEnabled = true
                 webView.addJavascriptInterface(

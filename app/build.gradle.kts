@@ -10,7 +10,9 @@ android {
   namespace = "com.nightread.app"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
   defaultConfig {
-    manifestPlaceholders["YANDEX_CLIENT_ID"] = "bfdea73d1e6242ba826f15d9d0374005"
+    val yandexClientId = "bfdea73d1e6242ba826f15d9d0374005"
+    manifestPlaceholders["YANDEX_CLIENT_ID"] = yandexClientId
+    buildConfigField("String", "YANDEX_CLIENT_ID", "\"$yandexClientId\"")
     applicationId = "com.nightread.app"
     minSdk = 24
     targetSdk = 36

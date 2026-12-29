@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NightRead</string>
-    <string name="unknown_author">Неизвестен</string>
-    <string name="unknown_series">Неизвестная серия</string>
     <string name="unknown_title">Неизвестно</string>
-    <string name="local_txt">Локальный TXT</string>
-    <string name="yandex_client_id">bfdea73d1e6242ba826f15d9d0374005</string>
-    <string name="auto_light_night_title">Авто тема для чтения</string>
-    <string name="auto_light_night_desc">Переключение темы экрана чтения по датчику освещенности</string>
     <string name="auto_brightness_title">Автояркость</string>
     <string name="auto_brightness_desc">Автоматическая подстройка яркости по датчику освещенности</string>
     <string name="amber_filter_title">Защита зрения</string>
@@ -16,49 +10,25 @@
     <string name="warm_preset_soft">Мягкий</string>
     <string name="warm_preset_evening">Вечер</string>
     <string name="warm_preset_night">Ночь</string>
-    <string name="sleep_timer_title">Таймер сна</string>
-    <string name="sleep_timer_desc">Поставит озвучку на паузу и сохранит место в книге</string>
-    <string name="sleep_timer_duration">Время до отключения</string>
-    <string name="shake_to_extend_title">Продление встряхиванием</string>
-    <string name="shake_to_extend_desc">Встряхните телефон, чтобы добавить 10 минут</string>
     <string name="extra_dim_title">Сверхнизкая яркость</string>
     <string name="extra_dim_desc">Затемнение экрана ниже системного минимума</string>
     <string name="extra_dim_intensity">Степень затемнения</string>
     <string name="silent_mode_title">Антисон (вибробудильник)</string>
     <string name="silent_mode_desc">Вибровстряска при засыпании (через 4 мин)</string>
-    <string name="distraction_free_title">Режим «Без отвлечений»</string>
-    <string name="distraction_free_desc">Скрывает панели и системные элементы для максимального погружения в текст</string>
     <string name="bedtime_mode_title">Режим сна (Bedtime Mode)</string>
     <string name="bedtime_mode_desc" formatted="false">Мгновенный ночной профиль: черная тема, янтарный фильтр 50%, сверхнизкая яркость 30% и таймер на 30 мин</string>
     <string name="bedtime_mode_activated">Режим сна активирован! Приятного чтения 🌙</string>
     
     <!-- Stats & Achievements strings -->
-    <string name="stats_title">Статистика и достижения</string>
-    <string name="stats_achievements_title">Ночные достижения</string>
-    <string name="stats_rank_title">Ваш ночной ранг</string>
-    <string name="stats_points">Очков опыта: %1$d</string>
-    <string name="stats_next_rank">До следующего ранга: %1$d XP</string>
-    <string name="stats_total_books">Всего книг</string>
-    <string name="stats_completed_books">Прочитано</string>
-    <string name="stats_in_progress_books">В процессе</string>
-    <string name="stats_favorites_books">Избранное</string>
-    <string name="stats_want_to_read">Хочу прочесть</string>
-    <string name="stats_bookmarks">Закладки</string>
-    <string name="stats_notes">Заметки</string>
-    <string name="stats_categories">Популярные жанры</string>
-    <string name="stats_ach_unlocked_status">Получено 🌟</string>
-    <string name="stats_ach_locked_status">Заблокировано 🔒</string>
 
     <!-- Navigation Drawer -->
     <string name="drawer_library">Библиотека</string>
     <string name="drawer_reading">Читаю</string>
     <string name="drawer_read">Прочитано</string>
-    <string name="drawer_bookmarks">Закладки</string>
     <string name="drawer_favorites">Избранное</string>
     <string name="drawer_new_books">Новые книги</string>
     <string name="drawer_want_to_read">Хочу прочитать</string>
     <string name="drawer_sync">Синхронизация</string>
-    <string name="drawer_stats_achievements">Статистика и достижения</string>
     <string name="drawer_settings">Настройки</string>
 
     <!-- Sync Service Strings -->
@@ -69,16 +39,8 @@
     <string name="sync_channel_description">Уведомления о статусе фоновой синхронизации с облаком</string>
 
     <!-- RAG Search Strings -->
-    <string name="rag_search_hint">Введите запрос для RAG поиска</string>
-    <string name="rag_searching">Поиск фрагментов RAG...</string>
-    <string name="rag_no_results">Ничего не найдено</string>
-    <string name="rag_results_count">Найдено фрагментов: %1$d</string>
-    <string name="rag_page">Стр. %1$d</string>
-    <string name="rag_matches">Совпадений: %1$d</string>
 
     <!-- Bookmark Strings -->
-    <string name="bookmark_page_date">Страница %1$d • %2$s</string>
-    <string name="bookmark_empty_snippet">(Пустая страница)</string>
 
     <!-- Language Settings -->
     <string name="settings_section_language">ЯЗЫК ИНТЕРФЕЙСА / INTERFACE LANGUAGE</string>
@@ -89,33 +51,22 @@
     <string name="language_german">Deutsch</string>
 
     <!-- Settings Screen -->
-    <string name="settings_section_appearance">ОФОРМЛЕНИЕ И ТЕМА</string>
-    <string name="settings_auto_theme">Авто тема приложения</string>
-    <string name="settings_auto_theme_desc">Переключение светлой и темной темы приложения строго по времени (20:00 - 06:00)</string>
-    <string name="settings_dali_theme">Тема «Сюрреализм Дали»</string>
-    <string name="settings_dali_theme_desc">Включить сюрреалистичный дизайн Дали (выключает автотему)</string>
-    <string name="settings_section_sync">СИНХРОНИЗАЦИЯ</string>
     <string name="settings_yandex_sync_title">Яндекс Диск: Авто-синхронизация</string>
     <string name="settings_yandex_sync_desc">Фоновая синхронизация книг с Яндекс Диском</string>
     <string name="settings_karadav_sync_title">KaraDAV (ПК): Авто-синхронизация</string>
     <string name="settings_karadav_sync_desc">Фоновая синхронизация книг с домашним ПК по Wi-Fi</string>
     <string name="settings_auto_sync">Авто-синхронизация</string>
-    <string name="settings_auto_sync_desc">Синхронизация книг в фоновом режиме</string>
     <string name="settings_sync_period">Период авто-синхронизации</string>
     <string name="settings_sync_period_desc">Как часто запускать фоновую синхронизацию</string>
     <string name="settings_sync_time">Время запуска</string>
     <string name="settings_sync_time_desc">Предпочтительное время запуска (ночью)</string>
     <string name="settings_section_library">НАСТРОЙКИ БИБЛИОТЕКИ</string>
-    <string name="settings_select_background">Выбрать фон из галереи</string>
     <string name="settings_pick_bg_dialog_title">Выбор темы для фона</string>
-    <string name="settings_pick_bg_dialog_msg">Выберите, для какой темы вы хотите установить фоновое изображение. Рекомендуемое разрешение: 1080×1920 пикселей (вертикальное, 9:16).</string>
     <string name="settings_pick_bg_dialog_light">Для светлой темы</string>
     <string name="settings_pick_bg_dialog_dark">Для тёмной темы</string>
-    <string name="settings_pick_bg_dialog_positive">Выбрать</string>
     <string name="settings_scan_library">Сканировать библиотеку</string>
     <string name="settings_manual_import">Ручной импорт</string>
     <string name="settings_delete_duplicates">Найти и удалить дубликаты книг</string>
-    <string name="settings_section_cleanup">ОЧИСТКА И ВОССТАНОВЛЕНИЕ</string>
     <string name="settings_reset_cache">Сбросить кэш сканирования</string>
     <string name="settings_clear_library">Очистить библиотеку</string>
     <string name="settings_clear_library_confirm_title">Очистить библиотеку?</string>
@@ -212,9 +163,6 @@
     <string name="title_new_books">Новые поступления</string>
 
     <!-- Bottom Sheet Reader Settings -->
-    <string name="bs_line_spacing_label">Межстрочный интервал</string>
-    <string name="bs_auto_detect">Авто-обнаружение</string>
-    <string name="bs_background_search">Поиск книг в фоне</string>
 
     <!-- Main Splash -->
     <string name="app_subtitle">АТМОСФЕРА ПОЛУНОЧИ</string>
@@ -224,7 +172,6 @@
     <string name="app_init_loading">Инициализация приложения...</string>
 
     <!-- Bottom Sheet Settings -->
-    <string name="bs_color_scheme">Цветовая схема</string>
     <string name="bs_font">Шрифт</string>
     <string name="bs_theme">Тема</string>
     <string name="bs_page_animation">Анимация листания</string>
@@ -232,40 +179,12 @@
     <string name="bs_font_size">Размер шрифта</string>
     <string name="bs_font_weight">Жирность</string>
     <string name="bs_line_spacing">Межстрочный интервал</string>
-    <string name="bs_haptic_feedback">Тактильный отклик (Haptic)</string>
-    <string name="bs_haptic_feedback_desc">Приятные микровибрации при листании и действиях</string>
-    <string name="bs_normal_weight">Обычный</string>
-    <string name="bs_medium_weight">Средний</string>
-    <string name="bs_bold_weight">Жирный</string>
-    <string name="bs_extrabold_weight">Очень жирный</string>
-    <string name="bs_minutes">мин</string>
-    <string name="warning_swipe_to_exit">Проведите пальцем еще раз для выхода</string>
-    <string name="toast_prev_sync_interrupted">Предыдущая фоновая синхронизация была прервана</string>
 
     <!-- Book Detail Screen -->
-    <string name="book_detail_generate_ai">Сгенерировать аннотацию (AI)</string>
-    <string name="book_detail_read_more">...читать далее</string>
-    <string name="book_detail_ai_functions">AI ФУНКЦИИ</string>
-    <string name="book_detail_summary">Краткое содержание книги</string>
-    <string name="book_detail_characters">Персонажи книги</string>
-    <string name="book_detail_info_section">ИНФОРМАЦИЯ</string>
-    <string name="book_detail_doc_lang">Язык документа</string>
-    <string name="book_detail_bookmark_time">Текущая закладка и время последнего чтения</string>
-    <string name="book_detail_file_format">Формат и размер файла</string>
-    <string name="book_detail_file_sha">Идентификатор файла документа (SHA-1)</string>
-    <string name="book_detail_file_copies">Копии файла документа</string>
-    <string name="book_detail_read_button">ЧИТАТЬ</string>
 
     <!-- Reading Screen -->
-    <string name="reading_chapter_toc">Содержание главы</string>
 
     <!-- Item Achievement -->
-    <string name="achievement_default_title">Название</string>
-    <string name="achievement_default_desc">Описание достижения...</string>
-    <string name="achievement_unlocked">Получено 🌟</string>
-    <string name="settings_download_dict">Скачать словарь</string>
-    <string name="settings_update_dict">Обновить словарь</string>
-    <string name="settings_dict_downloading">Скачивание словаря... %d%%</string>
     <string name="settings_dict_success">Словарь успешно скачан</string>
     <string name="settings_dict_error">Ошибка скачивания словаря</string>
     <string name="tab_info">Информация</string>
@@ -317,14 +236,9 @@
     <string name="tts_action_stop">Закрыть</string>
 
     <!-- Reading Time & Smart TTS Cards -->
-    <string name="card_reading_info_title">Время чтения и строка</string>
-    <string name="card_reading_info_desc">Адаптивный прогноз до конца главы и книги</string>
-    <string name="status_bar_time_left_title">Осталось до конца главы и книги</string>
-    <string name="status_bar_time_left_desc">Показывать прогноз в статус-баре и панели</string>
     <string name="reading_pace_format">Темп: ~%1$d сл/мин</string>
     <string name="reading_pace_reset">Сбросить</string>
     <string name="reading_pace_reset_done">Темп чтения сброшен к значению по умолчанию</string>
-    <string name="card_tts_sleep_title">Умный сон и автостоп TTS</string>
     <string name="tts_fade_out_title">Плавное затухание звука</string>
     <string name="tts_fade_out_desc">Снижает громкость за 60 с до таймера сна</string>
     <string name="tts_stop_chapter_end_title">Стоп по концу главы</string>
@@ -335,20 +249,9 @@
     <string name="tts_pronunciation_dict_action">Настроить</string>
 
     <!-- Reader Settings Categories -->
-    <string name="bs_cat_theme_light">Тема и свет</string>
-    <string name="bs_cat_typography">Текст и шрифт</string>
-    <string name="bs_cat_layout">Вёрстка и страница</string>
-    <string name="bs_cat_reading">Чтение и статус</string>
-    <string name="bs_cat_audio_sleep">Озвучка и сон</string>
-    <string name="bs_section_sleep_timer">Таймер сна</string>
     <string name="bs_back">Назад</string>
 
     <!-- Footnotes & Illustrations Settings -->
-    <string name="bs_section_footnotes_media">Сноски и иллюстрации</string>
-    <string name="footnote_popup_title">Сноски во всплывающем окне</string>
-    <string name="footnote_popup_desc">Открывать примечания и сноски поверх страницы без потери места чтения</string>
-    <string name="image_zoom_title">Увеличение иллюстраций</string>
-    <string name="image_zoom_desc">Нажатие на картинку в книге открывает просмотр с зумом</string>
 
     <!-- Book Detail Status & Shelves -->
     <string name="cancel">Отмена</string>
@@ -382,9 +285,7 @@
     <string name="library_group_series_toggle">Группировка по сериям</string>
     <string name="library_group_series_enabled_toast">Серии сгруппированы</string>
     <string name="library_group_series_disabled_toast">Показаны все книги отдельно</string>
-    <string name="library_series_count_short">%1$d кн.</string>
     <string name="library_series_card_subtitle">Серия • %1$d/%2$d прочит.</string>
-    <string name="library_series_row_meta">Серия • %1$d кн. • %2$d/%3$d прочит.</string>
     <string name="batch_action_shelves">Полки</string>
     <string name="batch_action_status">Статус</string>
     <string name="batch_action_delete">Удалить</string>
@@ -427,7 +328,6 @@
     <string name="opds_read_now">Читать</string>
 
     <!-- Reader Tap-Zone Schemes -->
-    <string name="bs_tap_zone_scheme">Схема тап-зон</string>
     <string name="tap_zone_classic">Классическая (края и центр)</string>
     <string name="tap_zone_classic_desc">Слева — назад, справа — вперёд, центр — меню</string>
     <string name="tap_zone_one_hand">Одной рукой (справа и низ — вперёд)</string>
@@ -443,8 +343,6 @@
     <string name="recommended_empty_title">Пока нет книг для рекомендаций</string>
     <string name="recommended_empty_subtitle">Добавьте непрочитанные книги в библиотеку или прочтите несколько книг для точного подбора.</string>
     <string name="recommended_open_library">Перейти в библиотеку</string>
-    <string name="recommended_untitled">Без названия</string>
-    <string name="recommended_unknown_author">Неизвестный автор</string>
 
     <!-- Book Metadata & Cover Editor -->
     <string name="book_edit_action">Редактировать книгу</string>

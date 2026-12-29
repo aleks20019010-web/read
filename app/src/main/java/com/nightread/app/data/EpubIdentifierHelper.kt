@@ -7,7 +7,6 @@ import com.nightread.app.data.epub.EpubPathResolver
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream

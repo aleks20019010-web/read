@@ -20,7 +20,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -48,6 +47,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.nightread.app.data.SettingsManager
 
 class BookDetailActivity : BaseActivity() {
 
@@ -1270,11 +1270,11 @@ class BookDetailActivity : BaseActivity() {
                         totalChars = updated.totalCharacters,
                         timestamp = updated.lastReadTime
                     )
-                    val sp = getSharedPreferences("reader_prefs", MODE_PRIVATE)
+                    val sp = getSharedPreferences(SettingsManager.PREFS_NAME, MODE_PRIVATE)
                     if (clearPrefs) {
                         sp.edit()
                             .remove("book_page_${updated.sha1}")
-                            .remove("book_char_offset_${updated.sha1}")
+                            .remove(SettingsManager.bookCharOffsetKey(updated.sha1))
                             .remove("book_last_timestamp_${updated.sha1}")
                             .apply()
                         runCatching {
@@ -1284,7 +1284,7 @@ class BookDetailActivity : BaseActivity() {
                     } else {
                         sp.edit()
                             .putInt("book_page_${updated.sha1}", updated.currentPageIndex)
-                            .putInt("book_char_offset_${updated.sha1}", updated.currentProgressChar)
+                            .putInt(SettingsManager.bookCharOffsetKey(updated.sha1), updated.currentProgressChar)
                             .putLong("book_last_timestamp_${updated.sha1}", updated.lastReadTime)
                             .apply()
                         runCatching {

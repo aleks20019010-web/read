@@ -743,7 +743,7 @@ private suspend fun applyBatchStatus(
     target: BookReadingStatus.ReadingCategory
 ) {
     val dao = AppDatabase.getDatabase(appCtx).bookDao()
-    val spEditor = appCtx.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE).edit()
+    val spEditor = appCtx.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
     val safeMgr = runCatching { SafeProgressManager.getInstance(appCtx) }.getOrNull()
     val now = System.currentTimeMillis()
     val updated = ArrayList<BookEntity>(books.size)
@@ -755,7 +755,7 @@ private suspend fun applyBatchStatus(
             BookReadingStatus.ReadingCategory.UNREAD -> {
                 spEditor
                     .remove("book_page_${book.sha1}")
-                    .remove("book_char_offset_${book.sha1}")
+                    .remove(SettingsManager.bookCharOffsetKey(book.sha1))
                     .remove("book_last_timestamp_${book.sha1}")
                 runCatching { safeMgr?.clearProgress(book.sha1) }
                 book.copy(currentProgressChar = 0, currentPageIndex = 0, lastReadTime = 0L)
@@ -769,7 +769,7 @@ private suspend fun applyBatchStatus(
                 }
                 spEditor
                     .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                    .putInt("book_char_offset_${book.sha1}", newChar)
+                    .putInt(SettingsManager.bookCharOffsetKey(book.sha1), newChar)
                     .putLong("book_last_timestamp_${book.sha1}", now)
                 runCatching {
                     safeMgr?.saveProgressWithTimestamp(book.sha1, book.currentPageIndex, 0, newChar, now)
@@ -780,7 +780,7 @@ private suspend fun applyBatchStatus(
                 val safeTotal = maxOf(book.totalCharacters, 1000)
                 spEditor
                     .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                    .putInt("book_char_offset_${book.sha1}", safeTotal)
+                    .putInt(SettingsManager.bookCharOffsetKey(book.sha1), safeTotal)
                     .putLong("book_last_timestamp_${book.sha1}", now)
                 runCatching {
                     safeMgr?.saveProgressWithTimestamp(book.sha1, book.currentPageIndex, 0, safeTotal, now)

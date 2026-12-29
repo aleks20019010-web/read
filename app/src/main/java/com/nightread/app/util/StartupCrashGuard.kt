@@ -27,6 +27,7 @@ import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.nightread.app.data.SettingsManager
 
 /**
  * Dependency-free startup crash detector and recovery UI.
@@ -262,7 +263,7 @@ object StartupCrashGuard {
                 .edit().remove("last_read_book_sha1").commit()
         }
         runCatching {
-            context.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+            context.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().remove("last_read_book_sha1").commit()
         }
         runCatching {

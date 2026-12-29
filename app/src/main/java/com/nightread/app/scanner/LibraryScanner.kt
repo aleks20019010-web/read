@@ -15,9 +15,7 @@ import com.nightread.app.data.BookMetadataSyncStore
 import com.nightread.app.data.LibraryFlagsSyncStore
 import com.nightread.app.scanner.processors.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 

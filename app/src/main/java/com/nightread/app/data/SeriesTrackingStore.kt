@@ -1,6 +1,5 @@
 package com.nightread.app.data
 
-import android.content.Context
 import java.util.Locale
 
 /**

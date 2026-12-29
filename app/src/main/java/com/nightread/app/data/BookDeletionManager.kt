@@ -120,7 +120,7 @@ object BookDeletionManager {
         }
 
         try {
-            val readerPrefs = appContext.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
+            val readerPrefs = appContext.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
             val editor = readerPrefs.edit()
             val lastReadSha1 = readerPrefs.getString(SettingsManager.KEY_LAST_READ_BOOK_SHA1, null)
             if (lastReadSha1 != null && lastReadSha1 in sha1Set) {
@@ -129,7 +129,7 @@ object BookDeletionManager {
             for (sha1 in sha1List) {
                 editor.remove("book_page_$sha1")
                     .remove("book_total_pages_$sha1")
-                    .remove("book_char_offset_$sha1")
+                    .remove(SettingsManager.bookCharOffsetKey(sha1))
                     .remove("book_last_timestamp_$sha1")
             }
             editor.apply()

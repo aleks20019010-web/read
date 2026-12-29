@@ -1,6 +1,5 @@
 package com.nightread.app.data
 
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -54,7 +53,7 @@ object ReadingPositionAnchorHelper {
     fun getLastAnchorSnippet(context: android.content.Context, sha1: String): String {
         if (sha1.isBlank()) return ""
         return context.applicationContext
-            .getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE)
+            .getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE)
             .getString("book_anchor_snippet_$sha1", "")
             ?.trim()
             .orEmpty()
@@ -63,7 +62,7 @@ object ReadingPositionAnchorHelper {
     fun saveLastAnchorSnippet(context: android.content.Context, sha1: String, snippet: String) {
         if (sha1.isBlank() || snippet.isBlank()) return
         context.applicationContext
-            .getSharedPreferences("reader_prefs", android.content.Context.MODE_PRIVATE)
+            .getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE)
             .edit()
             .putString("book_anchor_snippet_$sha1", snippet.take(80))
             .apply()

@@ -24,7 +24,6 @@ import com.nightread.app.data.YandexSyncState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**

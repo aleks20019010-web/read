@@ -7,8 +7,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 object SettingsManager {
-    private const val PREFS_NAME = "reader_prefs"
-    
+    const val PREFS_NAME = "reader_prefs"
+    const val KEY_BOOK_CHAR_OFFSET_PREFIX = "book_char_offset_"
+
+    fun bookCharOffsetKey(sha1: String): String = "$KEY_BOOK_CHAR_OFFSET_PREFIX$sha1"
+
     const val KEY_THEME = "theme"
     const val KEY_PREVIOUS_THEME = "previous_theme"
     const val KEY_FONT_SIZE = "font_size"

@@ -20,6 +20,7 @@ import com.nightread.app.data.SyncOutboxManager
 import com.nightread.app.data.SyncSettingsManager
 import com.nightread.app.data.YandexDiskManager
 import java.util.concurrent.TimeUnit
+import com.nightread.app.data.SettingsManager
 
 /**
  * Lightweight background worker that drains the durable offline outbox of reading progress
@@ -369,8 +370,8 @@ class ProgressSyncWorker(
 
             val lastSha1 = SyncSettingsManager.getLastReadBookSha1(appCtx)
             if (lastSha1 != null) {
-                val sp = appCtx.getSharedPreferences("reader_prefs", Context.MODE_PRIVATE)
-                val offset = sp.getInt("book_char_offset_$lastSha1", -1)
+                val sp = appCtx.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE)
+                val offset = sp.getInt(SettingsManager.bookCharOffsetKey(lastSha1), -1)
                 val timestamp = sp.getLong("book_last_timestamp_$lastSha1", 0L)
                 if (offset > 0 && SyncSettingsManager.hasUnsyncedProgress(appCtx, lastSha1, offset, timestamp)) {
                     SyncOutboxManager.enqueueProgress(appCtx, lastSha1, offset, timestamp)

@@ -1,19 +1,13 @@
 package com.nightread.app.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.nightread.app.data.YandexDiskManager
-import com.yandex.authsdk.YandexAuthException
 import com.yandex.authsdk.YandexAuthLoginOptions
 import com.yandex.authsdk.YandexAuthOptions
 import com.yandex.authsdk.YandexAuthSdk
 import com.yandex.authsdk.YandexAuthResult
-import com.yandex.authsdk.YandexAuthToken
 import kotlinx.coroutines.launch
 
 class YandexAuthActivity : BaseActivity() {
