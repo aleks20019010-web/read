@@ -641,7 +641,8 @@ class YandexSyncFragment : Fragment() {
     private fun testSavedKaraDavConnection() {
         KaraDavConfigDialogHelper.testSavedKaraDavConnection(
             fragment = this,
-            btnKaraDavTest = btnKaraDavTest
+            btnKaraDavTest = btnKaraDavTest,
+            onOpenConfig = { showKaraDavConfigDialog() }
         )
     }
 

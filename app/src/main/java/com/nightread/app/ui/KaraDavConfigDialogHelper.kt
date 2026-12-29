@@ -38,7 +38,7 @@ internal object KaraDavConfigDialogHelper {
     ) {
         val ctx = fragment.context ?: return
         val current = KaraDavManager.getConfig(ctx)
-        val density = resources.displayMetrics.density
+        val density = fragment.resources.displayMetrics.density
         val smallGap = (10 * density).toInt()
 
         val textSecondary = GlassDialogHelper.TEXT_SECONDARY
@@ -381,12 +381,13 @@ internal object KaraDavConfigDialogHelper {
 
     fun testSavedKaraDavConnection(
         fragment: Fragment,
-        btnKaraDavTest: Button
+        btnKaraDavTest: Button,
+        onOpenConfig: () -> Unit
     ) {
         val ctx = fragment.context ?: return
         val cfg = KaraDavManager.getConfig(ctx)
         if (!cfg.isConfigured) {
-            showKaraDavConfigDialog()
+            onOpenConfig()
             return
         }
         if (!SyncNetworkChecker(ctx).isLocalOrInternetConnected()) {

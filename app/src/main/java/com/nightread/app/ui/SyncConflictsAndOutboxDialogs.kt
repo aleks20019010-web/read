@@ -43,7 +43,7 @@ internal object SyncConflictsAndOutboxDialogs {
         onQueueChanged: () -> Unit
     ) {
         val ctx = fragment.context ?: return
-        val density = resources.displayMetrics.density
+        val density = fragment.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
 
         fragment.viewLifecycleOwner.lifecycleScope.launch {
