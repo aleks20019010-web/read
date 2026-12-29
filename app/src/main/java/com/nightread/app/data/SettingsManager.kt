@@ -375,11 +375,11 @@ object SettingsManager {
     }
 
     private fun getPrefs(context: Context): SharedPreferences {
-        if (prefs == null) {
-            val appContext = context.applicationContext ?: context
-            prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        }
-        return prefs!!
+        prefs?.let { return it }
+        val appContext = context.applicationContext ?: context
+        val created = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = created
+        return created
     }
 
     fun notifyChanged() {
@@ -395,10 +395,10 @@ object SettingsManager {
     }
 
     fun isAppAutoThemeEnabled(context: Context): Boolean {
-        if (cachedAppAutoTheme == null) {
-            cachedAppAutoTheme = getPrefs(context).getBoolean(KEY_APP_AUTO_THEME, false)
-        }
-        return cachedAppAutoTheme!!
+        cachedAppAutoTheme?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_APP_AUTO_THEME, false)
+        cachedAppAutoTheme = loaded
+        return loaded
     }
 
     fun setAppAutoThemeEnabled(context: Context, enabled: Boolean) {
@@ -410,10 +410,10 @@ object SettingsManager {
     }
 
     fun isReaderAutoThemeEnabled(context: Context): Boolean {
-        if (cachedReaderAutoTheme == null) {
-            cachedReaderAutoTheme = getPrefs(context).getBoolean(KEY_READER_AUTO_THEME, false)
-        }
-        return cachedReaderAutoTheme!!
+        cachedReaderAutoTheme?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_READER_AUTO_THEME, false)
+        cachedReaderAutoTheme = loaded
+        return loaded
     }
 
     fun setReaderAutoThemeEnabled(context: Context, enabled: Boolean) {
@@ -433,10 +433,10 @@ object SettingsManager {
     fun setAutoLightNightEnabled(context: Context, enabled: Boolean) = setReaderAutoThemeEnabled(context, enabled)
 
     fun isAutoBrightnessEnabled(context: Context): Boolean {
-        if (cachedAutoBrightness == null) {
-            cachedAutoBrightness = getPrefs(context).getBoolean(KEY_AUTO_BRIGHTNESS, false)
-        }
-        return cachedAutoBrightness!!
+        cachedAutoBrightness?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_AUTO_BRIGHTNESS, false)
+        cachedAutoBrightness = loaded
+        return loaded
     }
 
     fun setAutoBrightnessEnabled(context: Context, enabled: Boolean) {
@@ -447,10 +447,10 @@ object SettingsManager {
     }
 
     fun isAmberFilterEnabled(context: Context): Boolean {
-        if (cachedAmberFilterEnabled == null) {
-            cachedAmberFilterEnabled = getPrefs(context).getBoolean(KEY_AMBER_FILTER_ENABLED, false)
-        }
-        return cachedAmberFilterEnabled!!
+        cachedAmberFilterEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_AMBER_FILTER_ENABLED, false)
+        cachedAmberFilterEnabled = loaded
+        return loaded
     }
 
     fun setAmberFilterEnabled(context: Context, enabled: Boolean) {
@@ -462,10 +462,10 @@ object SettingsManager {
     }
 
     fun getAmberFilterIntensity(context: Context): Int {
-        if (cachedAmberFilterIntensity == null) {
-            cachedAmberFilterIntensity = getPrefs(context).getInt(KEY_AMBER_FILTER_INTENSITY, 30)
-        }
-        return cachedAmberFilterIntensity!!
+        cachedAmberFilterIntensity?.let { return it }
+        val loaded = getPrefs(context).getInt(KEY_AMBER_FILTER_INTENSITY, 30)
+        cachedAmberFilterIntensity = loaded
+        return loaded
     }
 
     fun setAmberFilterIntensity(context: Context, intensity: Int) {
@@ -477,10 +477,10 @@ object SettingsManager {
     }
 
     fun isSleepTimerEnabled(context: Context): Boolean {
-        if (cachedSleepTimerEnabled == null) {
-            cachedSleepTimerEnabled = getPrefs(context).getBoolean(KEY_SLEEP_TIMER_ENABLED, false)
-        }
-        return cachedSleepTimerEnabled!!
+        cachedSleepTimerEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_SLEEP_TIMER_ENABLED, false)
+        cachedSleepTimerEnabled = loaded
+        return loaded
     }
 
     fun setSleepTimerEnabled(context: Context, enabled: Boolean) {
@@ -492,10 +492,10 @@ object SettingsManager {
     }
 
     fun getSleepTimerDuration(context: Context): Int {
-        if (cachedSleepTimerDuration == null) {
-            cachedSleepTimerDuration = getPrefs(context).getInt(KEY_SLEEP_TIMER_DURATION, 30)
-        }
-        return cachedSleepTimerDuration!!
+        cachedSleepTimerDuration?.let { return it }
+        val loaded = getPrefs(context).getInt(KEY_SLEEP_TIMER_DURATION, 30)
+        cachedSleepTimerDuration = loaded
+        return loaded
     }
 
     fun setSleepTimerDuration(context: Context, duration: Int) {
@@ -507,10 +507,10 @@ object SettingsManager {
     }
 
     fun isShakeToExtendEnabled(context: Context): Boolean {
-        if (cachedShakeToExtendEnabled == null) {
-            cachedShakeToExtendEnabled = getPrefs(context).getBoolean(KEY_SHAKE_TO_EXTEND_ENABLED, true)
-        }
-        return cachedShakeToExtendEnabled!!
+        cachedShakeToExtendEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_SHAKE_TO_EXTEND_ENABLED, true)
+        cachedShakeToExtendEnabled = loaded
+        return loaded
     }
 
     fun setShakeToExtendEnabled(context: Context, enabled: Boolean) {
@@ -522,10 +522,10 @@ object SettingsManager {
     }
 
     fun isExtraDimEnabled(context: Context): Boolean {
-        if (cachedExtraDimEnabled == null) {
-            cachedExtraDimEnabled = getPrefs(context).getBoolean(KEY_EXTRA_DIM_ENABLED, false)
-        }
-        return cachedExtraDimEnabled!!
+        cachedExtraDimEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_EXTRA_DIM_ENABLED, false)
+        cachedExtraDimEnabled = loaded
+        return loaded
     }
 
     fun setExtraDimEnabled(context: Context, enabled: Boolean) {
@@ -537,10 +537,10 @@ object SettingsManager {
     }
 
     fun getExtraDimIntensity(context: Context): Int {
-        if (cachedExtraDimIntensity == null) {
-            cachedExtraDimIntensity = getPrefs(context).getInt(KEY_EXTRA_DIM_INTENSITY, 40)
-        }
-        return cachedExtraDimIntensity!!
+        cachedExtraDimIntensity?.let { return it }
+        val loaded = getPrefs(context).getInt(KEY_EXTRA_DIM_INTENSITY, 40)
+        cachedExtraDimIntensity = loaded
+        return loaded
     }
 
     fun setExtraDimIntensity(context: Context, intensity: Int) {
@@ -552,10 +552,10 @@ object SettingsManager {
     }
 
     fun getTheme(context: Context): String {
-        if (cachedTheme == null) {
-            cachedTheme = getPrefs(context).getString(KEY_THEME, "dark") ?: "dark"
-        }
-        return cachedTheme!!
+        cachedTheme?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_THEME, "dark") ?: "dark"
+        cachedTheme = loaded
+        return loaded
     }
 
     fun setTheme(context: Context, theme: String) {
@@ -572,17 +572,17 @@ object SettingsManager {
     }
 
     fun getPreviousTheme(context: Context): String {
-        if (cachedPrevTheme == null) {
-            cachedPrevTheme = getPrefs(context).getString(KEY_PREVIOUS_THEME, "light") ?: "light"
-        }
-        return cachedPrevTheme!!
+        cachedPrevTheme?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_PREVIOUS_THEME, "light") ?: "light"
+        cachedPrevTheme = loaded
+        return loaded
     }
 
     fun getFontSize(context: Context): Float {
-        if (cachedFontSize == null) {
-            cachedFontSize = getPrefs(context).getFloat(KEY_FONT_SIZE, 18f)
-        }
-        return cachedFontSize!!
+        cachedFontSize?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_FONT_SIZE, 18f)
+        cachedFontSize = loaded
+        return loaded
     }
 
     fun setFontSize(context: Context, size: Float) {
@@ -594,10 +594,10 @@ object SettingsManager {
     }
 
     fun getFontFamily(context: Context): String {
-        if (cachedFontFamily == null) {
-            cachedFontFamily = getPrefs(context).getString(KEY_FONT_FAMILY, "Roboto") ?: "Roboto"
-        }
-        return cachedFontFamily!!
+        cachedFontFamily?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_FONT_FAMILY, "Roboto") ?: "Roboto"
+        cachedFontFamily = loaded
+        return loaded
     }
 
     fun setFontFamily(context: Context, family: String) {
@@ -609,10 +609,10 @@ object SettingsManager {
     }
 
     fun getFontWeight(context: Context): String {
-        if (cachedFontWeight == null) {
-            cachedFontWeight = getPrefs(context).getString(KEY_FONT_WEIGHT, "400") ?: "400"
-        }
-        return cachedFontWeight!!
+        cachedFontWeight?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_FONT_WEIGHT, "400") ?: "400"
+        cachedFontWeight = loaded
+        return loaded
     }
 
     fun getFontWeightAsInt(context: Context): Int {
@@ -635,10 +635,10 @@ object SettingsManager {
     }
 
     fun getLineSpacing(context: Context): Float {
-        if (cachedLineSpacing == null) {
-            cachedLineSpacing = getPrefs(context).getFloat(KEY_LINE_SPACING, 1.2f)
-        }
-        return cachedLineSpacing!!
+        cachedLineSpacing?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_LINE_SPACING, 1.2f)
+        cachedLineSpacing = loaded
+        return loaded
     }
 
     fun setLineSpacing(context: Context, spacing: Float) {
@@ -650,10 +650,10 @@ object SettingsManager {
     }
 
     fun getBrightness(context: Context): Float {
-        if (cachedBrightness == null) {
-            cachedBrightness = getPrefs(context).getFloat(KEY_BRIGHTNESS, -1f)
-        }
-        return cachedBrightness!!
+        cachedBrightness?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_BRIGHTNESS, -1f)
+        cachedBrightness = loaded
+        return loaded
     }
 
     fun setBrightness(context: Context, brightness: Float) {
@@ -663,10 +663,10 @@ object SettingsManager {
     }
 
     fun getPageAnimation(context: Context): String {
-        if (cachedPageAnimation == null) {
-            cachedPageAnimation = getPrefs(context).getString(KEY_PAGE_ANIMATION, "slide") ?: "slide"
-        }
-        return cachedPageAnimation!!
+        cachedPageAnimation?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_PAGE_ANIMATION, "slide") ?: "slide"
+        cachedPageAnimation = loaded
+        return loaded
     }
 
     fun setPageAnimation(context: Context, mode: String) {
@@ -678,10 +678,10 @@ object SettingsManager {
     }
 
     fun isHyphenationEnabled(context: Context): Boolean {
-        if (cachedHyphenationEnabled == null) {
-            cachedHyphenationEnabled = getPrefs(context).getBoolean(KEY_HYPHENATION_ENABLED, true)
-        }
-        return cachedHyphenationEnabled!!
+        cachedHyphenationEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_HYPHENATION_ENABLED, true)
+        cachedHyphenationEnabled = loaded
+        return loaded
     }
 
     fun setHyphenationEnabled(context: Context, enabled: Boolean) {
@@ -701,10 +701,10 @@ object SettingsManager {
     }
 
     fun getReadingTheme(context: Context): String {
-        if (cachedReadingTheme == null) {
-            cachedReadingTheme = getPrefs(context).getString(KEY_READING_THEME, "sepia") ?: "sepia"
-        }
-        return cachedReadingTheme!!
+        cachedReadingTheme?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_READING_THEME, "sepia") ?: "sepia"
+        cachedReadingTheme = loaded
+        return loaded
     }
 
     fun isNightTheme(theme: String): Boolean {
@@ -734,25 +734,25 @@ object SettingsManager {
     }
 
     fun getUserPreferredDayTheme(context: Context): String {
-        if (cachedUserPreferredDayTheme == null) {
-            cachedUserPreferredDayTheme = getPrefs(context).getString("user_preferred_day_theme", null)
-            if (cachedUserPreferredDayTheme == null) {
-                val current = getPrefs(context).getString(KEY_READING_THEME, "sepia") ?: "sepia"
-                cachedUserPreferredDayTheme = if (!isNightTheme(current)) current else "sepia"
-            }
+        cachedUserPreferredDayTheme?.let { return it }
+        val stored = getPrefs(context).getString("user_preferred_day_theme", null)
+        val loaded = stored ?: run {
+            val current = getPrefs(context).getString(KEY_READING_THEME, "sepia") ?: "sepia"
+            if (!isNightTheme(current)) current else "sepia"
         }
-        return cachedUserPreferredDayTheme!!
+        cachedUserPreferredDayTheme = loaded
+        return loaded
     }
 
     fun getUserPreferredNightTheme(context: Context): String {
-        if (cachedUserPreferredNightTheme == null) {
-            cachedUserPreferredNightTheme = getPrefs(context).getString("user_preferred_night_theme", null)
-            if (cachedUserPreferredNightTheme == null) {
-                val current = getPrefs(context).getString(KEY_READING_THEME, "dark") ?: "dark"
-                cachedUserPreferredNightTheme = if (isNightTheme(current)) current else "dark"
-            }
+        cachedUserPreferredNightTheme?.let { return it }
+        val stored = getPrefs(context).getString("user_preferred_night_theme", null)
+        val loaded = stored ?: run {
+            val current = getPrefs(context).getString(KEY_READING_THEME, "dark") ?: "dark"
+            if (isNightTheme(current)) current else "dark"
         }
-        return cachedUserPreferredNightTheme!!
+        cachedUserPreferredNightTheme = loaded
+        return loaded
     }
 
     fun setAutoReadingTheme(context: Context, theme: String) {
@@ -765,10 +765,10 @@ object SettingsManager {
 
 
     fun isShowAllFormatsEnabled(context: Context): Boolean {
-        if (cachedShowAllFormats == null) {
-            cachedShowAllFormats = getPrefs(context).getBoolean(KEY_SHOW_ALL_FORMATS, false)
-        }
-        return cachedShowAllFormats!!
+        cachedShowAllFormats?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_SHOW_ALL_FORMATS, false)
+        cachedShowAllFormats = loaded
+        return loaded
     }
 
     fun setShowAllFormatsEnabled(context: Context, enabled: Boolean) {
@@ -867,10 +867,10 @@ object SettingsManager {
     }
 
     fun isHapticFeedbackEnabled(context: Context): Boolean {
-        if (cachedHapticFeedbackEnabled == null) {
-            cachedHapticFeedbackEnabled = getPrefs(context).getBoolean(KEY_HAPTIC_FEEDBACK_ENABLED, true)
-        }
-        return cachedHapticFeedbackEnabled!!
+        cachedHapticFeedbackEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_HAPTIC_FEEDBACK_ENABLED, true)
+        cachedHapticFeedbackEnabled = loaded
+        return loaded
     }
 
     fun setHapticFeedbackEnabled(context: Context, enabled: Boolean) {
@@ -882,10 +882,10 @@ object SettingsManager {
     }
 
     fun getLetterSpacing(context: Context): Float {
-        if (cachedLetterSpacing == null) {
-            cachedLetterSpacing = getPrefs(context).getFloat(KEY_LETTER_SPACING, 0.0f)
-        }
-        return cachedLetterSpacing!!
+        cachedLetterSpacing?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_LETTER_SPACING, 0.0f)
+        cachedLetterSpacing = loaded
+        return loaded
     }
 
     fun setLetterSpacing(context: Context, spacing: Float) {
@@ -897,10 +897,10 @@ object SettingsManager {
     }
 
     fun getWordSpacing(context: Context): Float {
-        if (cachedWordSpacing == null) {
-            cachedWordSpacing = getPrefs(context).getFloat(KEY_WORD_SPACING, 0.0f)
-        }
-        return cachedWordSpacing!!
+        cachedWordSpacing?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_WORD_SPACING, 0.0f)
+        cachedWordSpacing = loaded
+        return loaded
     }
 
     fun setWordSpacing(context: Context, spacing: Float) {
@@ -912,11 +912,11 @@ object SettingsManager {
     }
 
     fun getParagraphIndent(context: Context): Int {
-        if (cachedParagraphIndent == null) {
-            // Default 12dp indent is standard and beautiful for literature reading
-            cachedParagraphIndent = getPrefs(context).getInt(KEY_PARAGRAPH_INDENT, 12)
-        }
-        return cachedParagraphIndent!!
+        cachedParagraphIndent?.let { return it }
+        // Default 12dp indent is standard and beautiful for literature reading
+        val loaded = getPrefs(context).getInt(KEY_PARAGRAPH_INDENT, 12)
+        cachedParagraphIndent = loaded
+        return loaded
     }
 
     fun setParagraphIndent(context: Context, indent: Int) {
@@ -928,10 +928,10 @@ object SettingsManager {
     }
 
     fun isSilentModeEnabled(context: Context): Boolean {
-        if (cachedSilentModeEnabled == null) {
-            cachedSilentModeEnabled = getPrefs(context).getBoolean(KEY_SILENT_MODE_ENABLED, false)
-        }
-        return cachedSilentModeEnabled!!
+        cachedSilentModeEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_SILENT_MODE_ENABLED, false)
+        cachedSilentModeEnabled = loaded
+        return loaded
     }
 
     fun setSilentModeEnabled(context: Context, enabled: Boolean) {
@@ -943,10 +943,10 @@ object SettingsManager {
     }
 
     fun isStatusBarEnabled(context: Context): Boolean {
-        if (cachedStatusBarEnabled == null) {
-            cachedStatusBarEnabled = getPrefs(context).getBoolean(KEY_STATUS_BAR_ENABLED, true)
-        }
-        return cachedStatusBarEnabled!!
+        cachedStatusBarEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_STATUS_BAR_ENABLED, true)
+        cachedStatusBarEnabled = loaded
+        return loaded
     }
 
     fun setStatusBarEnabled(context: Context, enabled: Boolean) {
@@ -960,10 +960,10 @@ object SettingsManager {
     private var cachedDistractionFreeEnabled: Boolean? = null
 
     fun isDistractionFreeEnabled(context: Context): Boolean {
-        if (cachedDistractionFreeEnabled == null) {
-            cachedDistractionFreeEnabled = getPrefs(context).getBoolean(KEY_DISTRACTION_FREE_MODE, false)
-        }
-        return cachedDistractionFreeEnabled!!
+        cachedDistractionFreeEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_DISTRACTION_FREE_MODE, false)
+        cachedDistractionFreeEnabled = loaded
+        return loaded
     }
 
     fun setDistractionFreeEnabled(context: Context, enabled: Boolean) {
@@ -978,10 +978,10 @@ object SettingsManager {
     private var cachedLanguage: String? = null
 
     fun getLanguage(context: Context): String {
-        if (cachedLanguage == null) {
-            cachedLanguage = getPrefs(context).getString(KEY_LANGUAGE, "ru") ?: "ru"
-        }
-        return cachedLanguage!!
+        cachedLanguage?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_LANGUAGE, "ru") ?: "ru"
+        cachedLanguage = loaded
+        return loaded
     }
 
     fun setLanguage(context: Context, lang: String) {
@@ -1005,10 +1005,10 @@ object SettingsManager {
     }
 
     fun isLibrarySeriesGroupingEnabled(context: Context): Boolean {
-        if (cachedLibraryGroupSeries == null) {
-            cachedLibraryGroupSeries = getPrefs(context).getBoolean(KEY_LIBRARY_GROUP_SERIES, false)
-        }
-        return cachedLibraryGroupSeries!!
+        cachedLibraryGroupSeries?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_LIBRARY_GROUP_SERIES, false)
+        cachedLibraryGroupSeries = loaded
+        return loaded
     }
 
     fun setLibrarySeriesGroupingEnabled(context: Context, enabled: Boolean) {
@@ -1020,10 +1020,10 @@ object SettingsManager {
     }
 
     fun isLibraryGridView(context: Context): Boolean {
-        if (cachedLibraryGridView == null) {
-            cachedLibraryGridView = getPrefs(context).getBoolean(KEY_LIBRARY_GRID_VIEW, true)
-        }
-        return cachedLibraryGridView!!
+        cachedLibraryGridView?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_LIBRARY_GRID_VIEW, true)
+        cachedLibraryGridView = loaded
+        return loaded
     }
 
     fun setLibraryGridView(context: Context, isGrid: Boolean) {
@@ -1034,10 +1034,10 @@ object SettingsManager {
     }
 
     fun getTtsSpeechRate(context: Context): Float {
-        if (cachedTtsSpeechRate == null) {
-            cachedTtsSpeechRate = getPrefs(context).getFloat(KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.75f, 2.0f)
-        }
-        return cachedTtsSpeechRate!!
+        cachedTtsSpeechRate?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_TTS_SPEECH_RATE, 1.0f).coerceIn(0.75f, 2.0f)
+        cachedTtsSpeechRate = loaded
+        return loaded
     }
 
     fun setTtsSpeechRate(context: Context, rate: Float) {
@@ -1051,10 +1051,10 @@ object SettingsManager {
     }
 
     fun getTtsPitch(context: Context): Float {
-        if (cachedTtsPitch == null) {
-            cachedTtsPitch = getPrefs(context).getFloat(KEY_TTS_PITCH, 1.0f).coerceIn(0.7f, 1.4f)
-        }
-        return cachedTtsPitch!!
+        cachedTtsPitch?.let { return it }
+        val loaded = getPrefs(context).getFloat(KEY_TTS_PITCH, 1.0f).coerceIn(0.7f, 1.4f)
+        cachedTtsPitch = loaded
+        return loaded
     }
 
     fun setTtsPitch(context: Context, pitch: Float) {
@@ -1068,10 +1068,10 @@ object SettingsManager {
     }
 
     fun getTtsVoiceName(context: Context): String {
-        if (cachedTtsVoiceName == null) {
-            cachedTtsVoiceName = getPrefs(context).getString(KEY_TTS_VOICE_NAME, "") ?: ""
-        }
-        return cachedTtsVoiceName!!
+        cachedTtsVoiceName?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_TTS_VOICE_NAME, "") ?: ""
+        cachedTtsVoiceName = loaded
+        return loaded
     }
 
     fun setTtsVoiceName(context: Context, voiceName: String) {
@@ -1084,10 +1084,10 @@ object SettingsManager {
     }
 
     fun isTtsHighlightEnabled(context: Context): Boolean {
-        if (cachedTtsHighlightEnabled == null) {
-            cachedTtsHighlightEnabled = getPrefs(context).getBoolean(KEY_TTS_HIGHLIGHT_ENABLED, true)
-        }
-        return cachedTtsHighlightEnabled!!
+        cachedTtsHighlightEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_TTS_HIGHLIGHT_ENABLED, true)
+        cachedTtsHighlightEnabled = loaded
+        return loaded
     }
 
     fun setTtsHighlightEnabled(context: Context, enabled: Boolean) {
@@ -1099,10 +1099,10 @@ object SettingsManager {
     }
 
     fun getTtsHighlightColor(context: Context): String {
-        if (cachedTtsHighlightColor == null) {
-            cachedTtsHighlightColor = getPrefs(context).getString(KEY_TTS_HIGHLIGHT_COLOR, "gold") ?: "gold"
-        }
-        return cachedTtsHighlightColor!!
+        cachedTtsHighlightColor?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_TTS_HIGHLIGHT_COLOR, "gold") ?: "gold"
+        cachedTtsHighlightColor = loaded
+        return loaded
     }
 
     fun setTtsHighlightColor(context: Context, colorKey: String) {
@@ -1118,10 +1118,10 @@ object SettingsManager {
     }
 
     fun getTextAlignment(context: Context): String {
-        if (cachedTextAlignment == null) {
-            cachedTextAlignment = getPrefs(context).getString(KEY_TEXT_ALIGNMENT, "justify") ?: "justify"
-        }
-        return cachedTextAlignment!!
+        cachedTextAlignment?.let { return it }
+        val loaded = getPrefs(context).getString(KEY_TEXT_ALIGNMENT, "justify") ?: "justify"
+        cachedTextAlignment = loaded
+        return loaded
     }
 
     fun setTextAlignment(context: Context, alignment: String) {
@@ -1137,10 +1137,10 @@ object SettingsManager {
     }
 
     fun getSideMarginsDp(context: Context): Int {
-        if (cachedSideMarginsDp == null) {
-            cachedSideMarginsDp = getPrefs(context).getInt(KEY_SIDE_MARGINS_DP, 12).coerceIn(4, 40)
-        }
-        return cachedSideMarginsDp!!
+        cachedSideMarginsDp?.let { return it }
+        val loaded = getPrefs(context).getInt(KEY_SIDE_MARGINS_DP, 12).coerceIn(4, 40)
+        cachedSideMarginsDp = loaded
+        return loaded
     }
 
     fun setSideMarginsDp(context: Context, marginsDp: Int) {
@@ -1153,10 +1153,10 @@ object SettingsManager {
     }
 
     fun isAutoScrollEnabled(context: Context): Boolean {
-        if (cachedAutoScrollEnabled == null) {
-            cachedAutoScrollEnabled = getPrefs(context).getBoolean(KEY_AUTO_SCROLL_ENABLED, false)
-        }
-        return cachedAutoScrollEnabled!!
+        cachedAutoScrollEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_AUTO_SCROLL_ENABLED, false)
+        cachedAutoScrollEnabled = loaded
+        return loaded
     }
 
     fun setAutoScrollEnabled(context: Context, enabled: Boolean) {
@@ -1167,10 +1167,10 @@ object SettingsManager {
     }
 
     fun getAutoScrollSecondsPerPage(context: Context): Int {
-        if (cachedAutoScrollSeconds == null) {
-            cachedAutoScrollSeconds = getPrefs(context).getInt(KEY_AUTO_SCROLL_SECONDS_PER_PAGE, 18).coerceIn(5, 90)
-        }
-        return cachedAutoScrollSeconds!!
+        cachedAutoScrollSeconds?.let { return it }
+        val loaded = getPrefs(context).getInt(KEY_AUTO_SCROLL_SECONDS_PER_PAGE, 18).coerceIn(5, 90)
+        cachedAutoScrollSeconds = loaded
+        return loaded
     }
 
     fun setAutoScrollSecondsPerPage(context: Context, seconds: Int) {
@@ -1183,10 +1183,10 @@ object SettingsManager {
     }
 
     fun isStatusBarShowTimeLeftEnabled(context: Context): Boolean {
-        if (cachedStatusBarShowTimeLeft == null) {
-            cachedStatusBarShowTimeLeft = getPrefs(context).getBoolean(KEY_STATUS_BAR_SHOW_TIME_LEFT, true)
-        }
-        return cachedStatusBarShowTimeLeft!!
+        cachedStatusBarShowTimeLeft?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_STATUS_BAR_SHOW_TIME_LEFT, true)
+        cachedStatusBarShowTimeLeft = loaded
+        return loaded
     }
 
     fun setStatusBarShowTimeLeftEnabled(context: Context, enabled: Boolean) {
@@ -1198,12 +1198,12 @@ object SettingsManager {
     }
 
     fun getReadingCharsPerMinute(context: Context): Int {
-        if (cachedReadingCharsPerMinute == null) {
-            cachedReadingCharsPerMinute = getPrefs(context)
+        cachedReadingCharsPerMinute?.let { return it }
+        val loaded = getPrefs(context)
                 .getInt(KEY_READING_CHARS_PER_MINUTE, ReadingTimeEstimator.DEFAULT_CHARS_PER_MINUTE)
                 .coerceIn(ReadingTimeEstimator.MIN_CHARS_PER_MINUTE, ReadingTimeEstimator.MAX_CHARS_PER_MINUTE)
-        }
-        return cachedReadingCharsPerMinute!!
+        cachedReadingCharsPerMinute = loaded
+        return loaded
     }
 
     fun setReadingCharsPerMinute(context: Context, cpm: Int) {
@@ -1221,10 +1221,10 @@ object SettingsManager {
     }
 
     fun isTtsSleepFadeOutEnabled(context: Context): Boolean {
-        if (cachedTtsSleepFadeOutEnabled == null) {
-            cachedTtsSleepFadeOutEnabled = getPrefs(context).getBoolean(KEY_TTS_SLEEP_FADE_OUT_ENABLED, true)
-        }
-        return cachedTtsSleepFadeOutEnabled!!
+        cachedTtsSleepFadeOutEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_TTS_SLEEP_FADE_OUT_ENABLED, true)
+        cachedTtsSleepFadeOutEnabled = loaded
+        return loaded
     }
 
     fun setTtsSleepFadeOutEnabled(context: Context, enabled: Boolean) {
@@ -1236,10 +1236,10 @@ object SettingsManager {
     }
 
     fun isTtsStopAtChapterEndEnabled(context: Context): Boolean {
-        if (cachedTtsStopAtChapterEnd == null) {
-            cachedTtsStopAtChapterEnd = getPrefs(context).getBoolean(KEY_TTS_STOP_AT_CHAPTER_END, false)
-        }
-        return cachedTtsStopAtChapterEnd!!
+        cachedTtsStopAtChapterEnd?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_TTS_STOP_AT_CHAPTER_END, false)
+        cachedTtsStopAtChapterEnd = loaded
+        return loaded
     }
 
     fun setTtsStopAtChapterEndEnabled(context: Context, enabled: Boolean) {
@@ -1251,10 +1251,10 @@ object SettingsManager {
     }
 
     fun isTtsSmartCleanupEnabled(context: Context): Boolean {
-        if (cachedTtsSmartCleanupEnabled == null) {
-            cachedTtsSmartCleanupEnabled = getPrefs(context).getBoolean(KEY_TTS_SMART_CLEANUP_ENABLED, true)
-        }
-        return cachedTtsSmartCleanupEnabled!!
+        cachedTtsSmartCleanupEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_TTS_SMART_CLEANUP_ENABLED, true)
+        cachedTtsSmartCleanupEnabled = loaded
+        return loaded
     }
 
     fun setTtsSmartCleanupEnabled(context: Context, enabled: Boolean) {
@@ -1266,10 +1266,10 @@ object SettingsManager {
     }
 
     fun isFootnotePopupEnabled(context: Context): Boolean {
-        if (cachedFootnotePopupEnabled == null) {
-            cachedFootnotePopupEnabled = getPrefs(context).getBoolean(KEY_FOOTNOTE_POPUP_ENABLED, true)
-        }
-        return cachedFootnotePopupEnabled!!
+        cachedFootnotePopupEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_FOOTNOTE_POPUP_ENABLED, true)
+        cachedFootnotePopupEnabled = loaded
+        return loaded
     }
 
     fun setFootnotePopupEnabled(context: Context, enabled: Boolean) {
@@ -1281,10 +1281,10 @@ object SettingsManager {
     }
 
     fun isImageZoomEnabled(context: Context): Boolean {
-        if (cachedImageZoomEnabled == null) {
-            cachedImageZoomEnabled = getPrefs(context).getBoolean(KEY_IMAGE_ZOOM_ENABLED, true)
-        }
-        return cachedImageZoomEnabled!!
+        cachedImageZoomEnabled?.let { return it }
+        val loaded = getPrefs(context).getBoolean(KEY_IMAGE_ZOOM_ENABLED, true)
+        cachedImageZoomEnabled = loaded
+        return loaded
     }
 
     fun setImageZoomEnabled(context: Context, enabled: Boolean) {
