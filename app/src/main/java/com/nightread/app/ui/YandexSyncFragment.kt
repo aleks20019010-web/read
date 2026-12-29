@@ -6,15 +6,12 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.text.format.Formatter
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -26,23 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.nightread.app.MainActivity
 import com.nightread.app.R
-import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.CloudProgressSyncHelper
-import com.nightread.app.data.DiscoveredWebDavServer
-import com.nightread.app.data.KaraDavConfig
-import com.nightread.app.data.KaraDavDiscoveryHelper
 import com.nightread.app.data.KaraDavManager
-import com.nightread.app.data.KaraDavSyncBackend
 import com.nightread.app.data.PositionHistoryManager
-import com.nightread.app.data.ReadingPositionAnchorHelper
-import com.nightread.app.data.SafeProgressManager
 import com.nightread.app.data.SettingsManager
 import com.nightread.app.data.SyncBackendFactory
 import com.nightread.app.data.SyncCancellationManager
@@ -59,7 +48,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -642,369 +630,19 @@ class YandexSyncFragment : Fragment() {
     }
 
     private fun showKaraDavConfigDialog() {
-        val ctx = context ?: return
-        val current = KaraDavManager.getConfig(ctx)
-        val density = resources.displayMetrics.density
-        val smallGap = (10 * density).toInt()
-
-        val textSecondary = GlassDialogHelper.TEXT_SECONDARY
-        val goldColor = GlassDialogHelper.GOLD
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        fun addFieldLabel(label: String, topMargin: Int = smallGap): TextView {
-            return TextView(ctx).apply {
-                text = label
-                textSize = 12f
-                setTextColor(textSecondary)
-                setPadding(0, topMargin, 0, (4 * density).toInt())
-            }.also { container.addView(it) }
-        }
-
-        fun makeInput(initialValue: String, hintText: String, inputTypeFlags: Int = InputType.TYPE_CLASS_TEXT): EditText {
-            return GlassDialogHelper.makeInput(
-                context = ctx,
-                initialText = initialValue,
-                hint = hintText,
-                inputTypeFlags = inputTypeFlags,
-                singleLine = true
-            ).also { container.addView(it) }
-        }
-
-        addFieldLabel("Адрес сервера KaraDAV (URL)", topMargin = 0)
-        val etUrl = makeInput(
-            initialValue = current.serverUrl,
-            hintText = "http://192.168.1.100:8080",
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        KaraDavConfigDialogHelper.showKaraDavConfigDialog(
+            fragment = this,
+            onActiveDialogChanged = { activeDialog = it },
+            dismissActiveDialog = { activeDialog?.dismiss() },
+            onConfigured = { updateUi() }
         )
-        TextView(ctx).apply {
-            text = "Укажите IP и порт ПК в домашней сети Wi-Fi/LAN или нажмите «Найти сервер»"
-            textSize = 11f
-            setTextColor(textSecondary)
-            setPadding(0, (4 * density).toInt(), 0, 0)
-        }.also { container.addView(it) }
-
-        val btnDiscover = MaterialButton(
-            ctx,
-            null,
-            com.google.android.material.R.attr.borderlessButtonStyle
-        ).apply {
-            text = "Найти сервер в сети"
-            isAllCaps = false
-            setTextColor(goldColor)
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            setPadding(0, (2 * density).toInt(), 0, (2 * density).toInt())
-        }
-        container.addView(btnDiscover)
-
-        val txtDiscoverStatus = TextView(ctx).apply {
-            textSize = 12f
-            setTextColor(textSecondary)
-            visibility = View.GONE
-            setPadding(0, 0, 0, (4 * density).toInt())
-        }
-        container.addView(txtDiscoverStatus)
-
-        val discoveredListContainer = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(0, 0, 0, (4 * density).toInt())
-        }
-        container.addView(discoveredListContainer)
-
-        addFieldLabel("Папка на сервере")
-        val etFolder = makeInput(
-            initialValue = current.syncFolder.ifBlank { "/Books" },
-            hintText = "/Books"
-        )
-
-        addFieldLabel("Логин (если требуется)")
-        val etUser = makeInput(
-            initialValue = current.username,
-            hintText = "Оставьте пустым для анонимного доступа"
-        )
-
-        addFieldLabel("Пароль (если требуется)")
-        val etPass = makeInput(
-            initialValue = current.password,
-            hintText = "Пароль",
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        )
-
-        val cbInsecureSsl = CheckBox(ctx).apply {
-            text = "Разрешить самоподписанный HTTPS (SSL)"
-            isChecked = current.allowInsecureSsl
-            setPadding(0, smallGap, 0, 0)
-        }.also { GlassDialogHelper.styleCheckBox(it) }
-        container.addView(cbInsecureSsl)
-
-        val txtTestResult = TextView(ctx).apply {
-            textSize = 13f
-            visibility = View.GONE
-            setPadding(0, smallGap, 0, (4 * density).toInt())
-        }
-        container.addView(txtTestResult)
-
-        val btnTest = MaterialButton(
-            ctx,
-            null,
-            com.google.android.material.R.attr.borderlessButtonStyle
-        ).apply {
-            text = getString(R.string.sync_karadav_btn_test)
-            isAllCaps = false
-            setTextColor(goldColor)
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-        }
-        container.addView(btnTest)
-
-        val scrollView = NestedScrollView(ctx).apply {
-            addView(container)
-        }
-        scrollView.post {
-            val maxH = (ctx.resources.displayMetrics.heightPixels * 0.56f).toInt()
-            if (scrollView.height > maxH) {
-                scrollView.layoutParams = scrollView.layoutParams.apply { height = maxH }
-            }
-        }
-
-        fun collectConfig(): KaraDavConfig {
-            return KaraDavConfig(
-                serverUrl = etUrl.text.toString().trim(),
-                username = etUser.text.toString().trim(),
-                password = etPass.text.toString(),
-                syncFolder = etFolder.text.toString().trim().ifEmpty { "/Books" },
-                allowInsecureSsl = cbInsecureSsl.isChecked
-            )
-        }
-
-        var discoveryJob: Job? = null
-        val foundServers = mutableListOf<DiscoveredWebDavServer>()
-        var userPickedServer = false
-
-        fun applyDiscoveredServer(server: DiscoveredWebDavServer) {
-            etUrl.setText(server.url)
-            etUrl.setSelection(server.url.length)
-            txtDiscoverStatus.visibility = View.VISIBLE
-            txtDiscoverStatus.setTextColor(GlassDialogHelper.SUCCESS)
-            val authHint = if (server.requiresAuth) " (нужен логин/пароль)" else ""
-            val httpsHint = if (server.isHttps) " • проверьте SSL при необходимости" else ""
-            txtDiscoverStatus.text = "Подставлен адрес: ${server.url}$authHint$httpsHint"
-        }
-
-        fun rebuildDiscoveredList() {
-            discoveredListContainer.removeAllViews()
-            if (foundServers.size <= 1) {
-                discoveredListContainer.visibility = View.GONE
-                return
-            }
-            discoveredListContainer.visibility = View.VISIBLE
-            TextView(ctx).apply {
-                text = "Найденные серверы (нажмите для выбора):"
-                textSize = 11f
-                setTextColor(textSecondary)
-                setPadding(0, (2 * density).toInt(), 0, (4 * density).toInt())
-            }.also { discoveredListContainer.addView(it) }
-
-            for (server in foundServers) {
-                val authTag = if (server.requiresAuth) " • авторизация" else ""
-                MaterialButton(
-                    ctx,
-                    null,
-                    com.google.android.material.R.attr.borderlessButtonStyle
-                ).apply {
-                    text = "${server.name}\n${server.url}$authTag"
-                    isAllCaps = false
-                    textSize = 12f
-                    gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                    setTextColor(goldColor)
-                    backgroundTintList = ColorStateList.valueOf(Color.argb(36, 229, 192, 123))
-                    cornerRadius = (10 * density).toInt()
-                    setPadding(
-                        (12 * density).toInt(),
-                        (8 * density).toInt(),
-                        (12 * density).toInt(),
-                        (8 * density).toInt()
-                    )
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = (6 * density).toInt()
-                    }
-                    setOnClickListener {
-                        userPickedServer = true
-                        applyDiscoveredServer(server)
-                    }
-                }.also { discoveredListContainer.addView(it) }
-            }
-        }
-
-        fun stopDiscovery(resetLabel: Boolean = true) {
-            discoveryJob?.cancel()
-            discoveryJob = null
-            if (resetLabel) {
-                btnDiscover.text = "Найти сервер в сети"
-            }
-        }
-
-        fun startDiscovery(autoFillFirstIfEmpty: Boolean) {
-            stopDiscovery(resetLabel = false)
-            if (!SyncNetworkChecker(ctx).isLocalOrInternetConnected()) {
-                txtDiscoverStatus.visibility = View.VISIBLE
-                txtDiscoverStatus.setTextColor(GlassDialogHelper.DANGER)
-                txtDiscoverStatus.text = "Подключитесь к Wi-Fi или локальной сети для поиска"
-                btnDiscover.text = "Найти сервер в сети"
-                return
-            }
-            foundServers.clear()
-            discoveredListContainer.removeAllViews()
-            discoveredListContainer.visibility = View.GONE
-            txtDiscoverStatus.visibility = View.VISIBLE
-            txtDiscoverStatus.setTextColor(textSecondary)
-            txtDiscoverStatus.text = "Поиск WebDAV-серверов в локальной сети..."
-            btnDiscover.text = "Остановить поиск"
-            userPickedServer = false
-            var autoFilledConfirmed = false
-
-            discoveryJob = viewLifecycleOwner.lifecycleScope.launch {
-                val results = KaraDavDiscoveryHelper.discoverServers(
-                    context = ctx,
-                    onServerFound = { server ->
-                        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
-                            if (!isAdded || discoveryJob == null) return@launch
-                            if (foundServers.none { it.url.equals(server.url, ignoreCase = true) }) {
-                                foundServers.add(server)
-                                rebuildDiscoveredList()
-                                if (!autoFilledConfirmed && !userPickedServer && server.isConfirmedDav && etUrl.text.isNullOrBlank()) {
-                                    autoFilledConfirmed = true
-                                    applyDiscoveredServer(server)
-                                } else {
-                                    txtDiscoverStatus.visibility = View.VISIBLE
-                                    txtDiscoverStatus.setTextColor(GlassDialogHelper.SUCCESS)
-                                    txtDiscoverStatus.text = "Найдено серверов: ${foundServers.size} (поиск продолжается...)"
-                                }
-                            }
-                        }
-                    }
-                )
-                if (!isAdded) return@launch
-                discoveryJob = null
-                btnDiscover.text = "Найти сервер в сети"
-                if (results.isEmpty()) {
-                    txtDiscoverStatus.visibility = View.VISIBLE
-                    txtDiscoverStatus.setTextColor(textSecondary)
-                    txtDiscoverStatus.text = "Серверы не найдены. Убедитесь, что KaraDAV запущен и телефон в той же сети Wi-Fi."
-                } else {
-                    foundServers.clear()
-                    foundServers.addAll(results)
-                    rebuildDiscoveredList()
-                    val best = results.first()
-                    if (!userPickedServer && (etUrl.text.isNullOrBlank() || (autoFillFirstIfEmpty && best.isConfirmedDav) || (results.size == 1 && best.isConfirmedDav))) {
-                        applyDiscoveredServer(best)
-                    } else if (results.size > 1) {
-                        txtDiscoverStatus.visibility = View.VISIBLE
-                        txtDiscoverStatus.setTextColor(GlassDialogHelper.SUCCESS)
-                        txtDiscoverStatus.text = "Найдено серверов: ${results.size}. Выберите нужный ниже."
-                    }
-                }
-            }
-        }
-
-        btnDiscover.setOnClickListener {
-            if (discoveryJob != null) {
-                stopDiscovery()
-                txtDiscoverStatus.visibility = View.VISIBLE
-                txtDiscoverStatus.setTextColor(textSecondary)
-                txtDiscoverStatus.text = if (foundServers.isEmpty()) "Поиск остановлен" else "Найдено серверов: ${foundServers.size}"
-            } else {
-                startDiscovery(autoFillFirstIfEmpty = true)
-            }
-        }
-
-        btnTest.setOnClickListener {
-            stopDiscovery()
-            val testCfg = collectConfig()
-            txtTestResult.visibility = View.VISIBLE
-            txtTestResult.setTextColor(textSecondary)
-            txtTestResult.text = "Проверка подключения..."
-            btnTest.isEnabled = false
-            viewLifecycleOwner.lifecycleScope.launch {
-                val res = KaraDavManager.testConnection(testCfg, ctx)
-                if (!isAdded) return@launch
-                btnTest.isEnabled = true
-                txtTestResult.text = res.message
-                txtTestResult.setTextColor(
-                    if (res.success) GlassDialogHelper.SUCCESS else GlassDialogHelper.DANGER
-                )
-            }
-        }
-
-        activeDialog?.dismiss()
-        val dialog = GlassDialogHelper.showDialog(
-            context = ctx,
-            title = "Настройка KaraDAV (WebDAV)",
-            iconRes = R.drawable.ic_cloud_sync,
-            contentView = scrollView,
-            wrapContentInCard = true,
-            positiveText = "Сохранить",
-            positiveAutoDismiss = false,
-            onPositive = { dlg ->
-                stopDiscovery()
-                val cfg = collectConfig()
-                val normalizedUrl = KaraDavManager.normalizeServerUrl(cfg.serverUrl)
-                if (normalizedUrl.isBlank()) {
-                    txtTestResult.visibility = View.VISIBLE
-                    txtTestResult.setTextColor(GlassDialogHelper.DANGER)
-                    txtTestResult.text = "Введите адрес сервера KaraDAV"
-                    return@showDialog
-                }
-                KaraDavManager.saveConfig(ctx, cfg)
-                if (SettingsManager.isKaraDavAutoSyncEnabled(ctx)) {
-                    com.nightread.app.service.AutoSyncScheduler.scheduleAutoSync(
-                        context = ctx,
-                        forceReplace = true,
-                        targetProvider = SyncProvider.KARADAV,
-                        resetFromUserChange = false
-                    )
-                }
-                CustomToast.show(ctx, "Настройки KaraDAV сохранены")
-                dlg.dismiss()
-                updateUi()
-            },
-            negativeText = "Отмена"
-        )
-        dialog.setOnDismissListener {
-            stopDiscovery(resetLabel = false)
-        }
-        activeDialog = dialog
-
-        if (current.serverUrl.isBlank()) {
-            startDiscovery(autoFillFirstIfEmpty = true)
-        }
     }
 
     private fun testSavedKaraDavConnection() {
-        val ctx = context ?: return
-        val cfg = KaraDavManager.getConfig(ctx)
-        if (!cfg.isConfigured) {
-            showKaraDavConfigDialog()
-            return
-        }
-        if (!SyncNetworkChecker(ctx).isLocalOrInternetConnected()) {
-            CustomToast.show(ctx, "Нет подключения к сети Wi-Fi / LAN")
-            return
-        }
-        btnKaraDavTest.isEnabled = false
-        btnKaraDavTest.text = "Проверка..."
-        viewLifecycleOwner.lifecycleScope.launch {
-            val res = KaraDavManager.testConnection(cfg, ctx)
-            if (!isAdded) return@launch
-            btnKaraDavTest.isEnabled = true
-            btnKaraDavTest.text = getString(R.string.sync_karadav_btn_test)
-            CustomToast.show(ctx, res.message)
-        }
+        KaraDavConfigDialogHelper.testSavedKaraDavConnection(
+            fragment = this,
+            btnKaraDavTest = btnKaraDavTest
+        )
     }
 
     private fun startSyncWithPermissionsCheck(providerMode: String) {
@@ -1254,181 +892,12 @@ class YandexSyncFragment : Fragment() {
     }
 
     private fun showOutboxQueueDialog() {
-        val ctx = context ?: return
-        val density = resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            val (summary, titlesBySha1) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val s = com.nightread.app.data.SyncOutboxManager.getOutboxSummary(ctx)
-                val map = runCatching {
-                    com.nightread.app.data.AppDatabase.getDatabase(ctx).bookDao().getAllBooksSync()
-                        .associate { it.sha1 to it.title }
-                }.getOrDefault(emptyMap())
-                s to map
-            }
-            if (!isAdded) return@launch
-
-            val timeFmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
-            val hasItems = summary.totalCount > 0
-
-            val listContainer = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-
-            fun addQueueRow(title: String, subtitle: String, accentColor: Int) {
-                val row = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                        cornerRadius = 10f * density
-                        setColor(Color.parseColor("#14FFFFFF"))
-                        setStroke(dp(1), Color.parseColor("#22FFFFFF"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(8)
-                    }
-                }
-                val tvTitle = TextView(ctx).apply {
-                    text = title
-                    setTextColor(accentColor)
-                    textSize = 13.5f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }
-                val tvSub = TextView(ctx).apply {
-                    text = subtitle
-                    setTextColor(GlassDialogHelper.TEXT_SECONDARY)
-                    textSize = 11.5f
-                    setPadding(0, dp(2), 0, 0)
-                }
-                row.addView(tvTitle)
-                row.addView(tvSub)
-                listContainer.addView(row)
-            }
-
-            if (summary.notesDirty) {
-                val timePart = if (summary.notesDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.notesDirtyTs))}" else ""
-                addQueueRow(
-                    getString(R.string.sync_outbox_notes_item),
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            if (summary.bookmarksDirty) {
-                val timePart = if (summary.bookmarksDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.bookmarksDirtyTs))}" else ""
-                addQueueRow(
-                    getString(R.string.sync_outbox_bookmarks_item),
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            if (summary.profileDirty) {
-                val timePart = if (summary.profileDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.profileDirtyTs))}" else ""
-                addQueueRow(
-                    "Профиль и настройки чтения",
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            if (summary.libraryFlagsDirty) {
-                val timePart = if (summary.libraryFlagsDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.libraryFlagsDirtyTs))}" else ""
-                addQueueRow(
-                    "Избранное и списки книг",
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            if (summary.ttsDictionaryDirty) {
-                val timePart = if (summary.ttsDictionaryDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.ttsDictionaryDirtyTs))}" else ""
-                addQueueRow(
-                    "Словарь произношения TTS",
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            if (summary.readingStatsDirty) {
-                val timePart = if (summary.readingStatsDirtyTs > 0L) " · ${timeFmt.format(java.util.Date(summary.readingStatsDirtyTs))}" else ""
-                addQueueRow(
-                    "Статистика чтения",
-                    "${getString(R.string.sync_outbox_dirty_desc)}$timePart",
-                    GlassDialogHelper.GOLD
-                )
-            }
-            summary.progressEntries.forEach { entry ->
-                val title = titlesBySha1[entry.sha1]?.takeIf { it.isNotBlank() }
-                    ?: "Книга (${entry.sha1.take(8)}…)"
-                val details = buildString {
-                    append("Позиция: ${entry.charOffset} симв.")
-                    if (entry.timestamp > 0L) {
-                        append(" · ${timeFmt.format(java.util.Date(entry.timestamp))}")
-                    }
-                    if (entry.attempts > 0) {
-                        append("\nПопыток: ${entry.attempts}")
-                        if (!entry.lastError.isNullOrBlank()) {
-                            append(" · ${entry.lastError}")
-                        }
-                    }
-                }
-                addQueueRow(title, details, GlassDialogHelper.TEXT_PRIMARY)
-            }
-
-            val contentView: android.view.View? = if (hasItems) {
-                androidx.core.widget.NestedScrollView(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                    addView(listContainer)
-                }
-            } else null
-
-            activeDialog?.dismiss()
-            activeDialog = GlassDialogHelper.showDialog(
-                context = ctx,
-                title = getString(R.string.sync_outbox_title),
-                message = if (hasItems) null else getString(R.string.sync_outbox_empty),
-                iconRes = R.drawable.ic_cloud_sync,
-                iconTint = GlassDialogHelper.GOLD,
-                contentView = contentView,
-                positiveText = if (hasItems) getString(R.string.sync_outbox_send_now) else getString(R.string.sync_outbox_close),
-                onPositive = {
-                    if (hasItems) {
-                        val hasProvider = YandexDiskManager.isAuthorized(ctx) || KaraDavManager.isConfigured(ctx)
-                        if (!hasProvider) {
-                            CustomToast.show(ctx, getString(R.string.sync_outbox_no_provider_toast))
-                        } else {
-                            com.nightread.app.service.ProgressSyncWorker.schedulePendingSync(ctx, delaySeconds = 0L)
-                            CustomToast.show(ctx, getString(R.string.sync_outbox_scheduled_toast))
-                        }
-                    }
-                },
-                negativeText = if (hasItems) getString(R.string.sync_outbox_close) else null,
-                neutralText = if (hasItems) getString(R.string.sync_outbox_clear) else null,
-                onNeutral = {
-                    GlassDialogHelper.showDialog(
-                        context = ctx,
-                        title = getString(R.string.sync_outbox_clear_title),
-                        message = getString(R.string.sync_outbox_clear_message),
-                        iconRes = R.drawable.ic_action_delete,
-                        iconTint = GlassDialogHelper.DANGER,
-                        positiveText = getString(R.string.sync_outbox_clear),
-                        positiveDestructive = true,
-                        onPositive = {
-                            com.nightread.app.data.SyncOutboxManager.clearAll(ctx)
-                            updateAutoSyncStatusUi(SyncSettingsManager.autoSyncStatusFlow.value)
-                            CustomToast.show(ctx, getString(R.string.sync_outbox_cleared_toast))
-                        },
-                        negativeText = getString(R.string.sync_outbox_close)
-                    )
-                }
-            )
-        }
+        SyncConflictsAndOutboxDialogs.showOutboxQueueDialog(
+            fragment = this,
+            setActiveDialog = { activeDialog = it },
+            dismissActiveDialog = { activeDialog?.dismiss() },
+            onQueueChanged = { updateAutoSyncStatusUi(SyncSettingsManager.autoSyncStatusFlow.value) }
+        )
     }
 
     private fun observeSyncState() {
@@ -1650,270 +1119,20 @@ class YandexSyncFragment : Fragment() {
     }
 
     private fun openPendingConflictsResolver() {
-        val ctx = context ?: return
-        val appCtx = ctx.applicationContext
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val allPending = PositionHistoryManager.getAllPendingCloudConflicts(appCtx)
-            if (allPending.isEmpty()) {
-                withContext(Dispatchers.Main) {
-                    if (isAdded) {
-                        updatePendingConflictsCardUi(0)
-                        CustomToast.show(ctx, "Нет неразрешённых конфликтов")
-                    }
-                }
-                return@launch
-            }
-            val queue = ArrayDeque<Pair<com.nightread.app.data.BookEntity, CloudProgressSyncHelper.CloudBookProgressCheck>>()
-            for (pending in allPending) {
-                val pair = CloudProgressSyncHelper.buildConflictCheckForPending(appCtx, pending)
-                if (pair == null) {
-                    PositionHistoryManager.clearPendingCloudConflict(appCtx, pending.sha1)
-                } else {
-                    queue.addLast(pair)
-                }
-            }
-            val remaining = queue.size
-            withContext(Dispatchers.Main) {
-                if (!isAdded) return@withContext
-                updatePendingConflictsCardUi(remaining)
-                if (queue.isEmpty()) {
-                    CustomToast.show(ctx, "Все устаревшие конфликты очищены")
-                } else {
-                    showNextPendingConflict(queue)
-                }
-            }
-        }
-    }
-
-    private fun showNextPendingConflict(
-        queue: ArrayDeque<Pair<com.nightread.app.data.BookEntity, CloudProgressSyncHelper.CloudBookProgressCheck>>
-    ) {
-        if (!isAdded) return
-        val ctx = context ?: return
-        val appCtx = ctx.applicationContext
-        val next = queue.removeFirstOrNull()
-        if (next == null) {
-            updatePendingConflictsCardUi(PositionHistoryManager.refreshPendingConflictsCount(appCtx))
-            CustomToast.show(ctx, "Все конфликты обработаны")
-            return
-        }
-        val (book, check) = next
-        val sha1 = book.sha1
-
-        CloudConflictDialogHelper.showConflictDialog(
-            context = ctx,
-            sha1 = sha1,
-            bookText = "",
-            check = check,
-            bookTitle = book.title,
-            onApplyPosition = { offset, page, totalChars, ts, anchor, pct ->
-                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    if (check.localOffset > 0) {
-                        PositionHistoryManager.recordPoint(
-                            context = appCtx,
-                            sha1 = sha1,
-                            charOffset = check.localOffset,
-                            page = check.localPage,
-                            totalChars = totalChars,
-                            anchorSnippet = check.localAnchorSnippet,
-                            reason = "before_cloud",
-                            timestamp = check.localTimestamp.takeIf { it > 0L } ?: ts
-                        )
-                    }
-                    PositionHistoryManager.clearPendingCloudConflict(appCtx, sha1)
-                    if (anchor.isNotBlank()) {
-                        ReadingPositionAnchorHelper.saveLastAnchorSnippet(appCtx, sha1, anchor)
-                    }
-                    val db = AppDatabase.getDatabase(appCtx)
-                    db.bookDao().updateProgressAndPage(
-                        sha1 = sha1,
-                        charOffset = offset,
-                        pageIndex = page,
-                        totalChars = totalChars,
-                        timestamp = ts
-                    )
-                    appCtx.getSharedPreferences(SettingsManager.PREFS_NAME, android.content.Context.MODE_PRIVATE).edit()
-                        .putInt("book_page_$sha1", page)
-                        .putInt(SettingsManager.bookCharOffsetKey(sha1), offset)
-                        .putLong("book_last_timestamp_$sha1", ts)
-                        .apply()
-                    runCatching {
-                        SafeProgressManager.getInstance(appCtx).saveProgressWithTimestamp(
-                            bookId = sha1,
-                            pageIndex = page,
-                            totalPages = 0,
-                            textOffset = offset,
-                            timestamp = ts
-                        )
-                    }
-                    SyncSettingsManager.markProgressPushed(appCtx, sha1, offset, ts)
-                    val pushed = runCatching {
-                        CloudProgressSyncHelper.pushProgressToConfiguredBackends(
-                            context = appCtx,
-                            sha1 = sha1,
-                            progressChar = offset,
-                            respectGlobalCancel = false,
-                            forceOverwriteRemote = true
-                        )
-                    }.getOrDefault(false)
-                    withContext(Dispatchers.Main) {
-                        if (!isAdded) return@withContext
-                        val suffix = if (pushed) " · отправлено в облака" else ""
-                        CustomToast.show(ctx, "«${book.title}»: выбрано $pct%$suffix")
-                        showNextPendingConflict(queue)
-                    }
-                }
-            },
-            onKeepLocal = {
-                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                    PositionHistoryManager.recordPoint(
-                        context = appCtx,
-                        sha1 = sha1,
-                        charOffset = check.cloudOffset,
-                        page = check.cloudPage,
-                        totalChars = check.cloudTotalChars,
-                        anchorSnippet = check.cloudAnchorSnippet,
-                        reason = "cloud_skipped",
-                        timestamp = check.cloudTimestamp,
-                        deviceName = check.deviceName
-                    )
-                    SyncSettingsManager.recordDismissedCloudConflict(
-                        appCtx,
-                        sha1,
-                        check.cloudTimestamp,
-                        check.cloudOffset
-                    )
-                    for (alt in check.alternateOptions) {
-                        PositionHistoryManager.recordPoint(
-                            context = appCtx,
-                            sha1 = sha1,
-                            charOffset = alt.charOffset,
-                            page = alt.page,
-                            totalChars = alt.totalChars,
-                            anchorSnippet = alt.anchorSnippet,
-                            reason = "cloud_skipped",
-                            timestamp = alt.lastReadTime,
-                            deviceName = alt.deviceName
-                        )
-                        SyncSettingsManager.recordDismissedCloudConflict(
-                            appCtx,
-                            sha1,
-                            alt.lastReadTime,
-                            alt.charOffset
-                        )
-                    }
-                    PositionHistoryManager.clearPendingCloudConflict(appCtx, sha1)
-                    val localNow = System.currentTimeMillis()
-                    val db = AppDatabase.getDatabase(appCtx)
-                    db.bookDao().updateProgressAndPage(
-                        sha1 = sha1,
-                        charOffset = check.localOffset,
-                        pageIndex = check.localPage,
-                        totalChars = book.totalCharacters.takeIf { it > 0 } ?: check.cloudTotalChars,
-                        timestamp = localNow
-                    )
-                    SyncSettingsManager.markProgressPushed(appCtx, sha1, check.localOffset, localNow)
-                    val pushed = runCatching {
-                        CloudProgressSyncHelper.pushProgressToConfiguredBackends(
-                            context = appCtx,
-                            sha1 = sha1,
-                            progressChar = check.localOffset,
-                            respectGlobalCancel = false,
-                            forceOverwriteRemote = true
-                        )
-                    }.getOrDefault(false)
-                    withContext(Dispatchers.Main) {
-                        if (!isAdded) return@withContext
-                        val suffix = if (pushed) " · отправлено в облака" else ""
-                        CustomToast.show(ctx, "«${book.title}»: оставлено ${check.localPercent}%$suffix")
-                        showNextPendingConflict(queue)
-                    }
-                }
-            }
+        SyncConflictsAndOutboxDialogs.openPendingConflictsResolver(
+            fragment = this,
+            onPendingCountChanged = { updatePendingConflictsCardUi(it) }
         )
     }
 
     private fun showDuplicatesResolutionDialog(groups: List<com.nightread.app.data.DuplicateGroup>) {
-        val ctx = requireContext()
-        duplicatesDialog?.dismiss()
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val scrollView = NestedScrollView(ctx).apply {
-            addView(container)
-        }
-        scrollView.post {
-            val maxH = (ctx.resources.displayMetrics.heightPixels * 0.45f).toInt()
-            if (scrollView.height > maxH) {
-                scrollView.layoutParams = scrollView.layoutParams.apply { height = maxH }
-            }
-        }
-
-        val checkedPaths = mutableMapOf<String, CheckBox>()
-
-        for ((idx, group) in groups.withIndex()) {
-            val groupHeader = TextView(ctx).apply {
-                text = "Книга: ${group.title}"
-                textSize = 15f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(GlassDialogHelper.GOLD)
-                val topMargin = if (idx == 0) 0 else (12 * resources.displayMetrics.density).toInt()
-                val bottomMargin = (2 * resources.displayMetrics.density).toInt()
-                setPadding(0, topMargin, 0, bottomMargin)
-            }
-            container.addView(groupHeader)
-
-            val shaText = TextView(ctx).apply {
-                text = "SHA-1: ${group.sha1.take(10)}..."
-                textSize = 12f
-                setTextColor(GlassDialogHelper.TEXT_SECONDARY)
-                setPadding(0, 0, 0, (4 * resources.displayMetrics.density).toInt())
-            }
-            container.addView(shaText)
-
-            for (file in group.files) {
-                val checkBox = CheckBox(ctx).apply {
-                    val sizeStr = Formatter.formatFileSize(ctx, file.size)
-                    val label = if (file.isRecommended) " [Основной]" else " [Дубликат]"
-                    val fileName = File(file.filePath).name
-                    text = "$fileName ($sizeStr)$label"
-                    isChecked = !file.isRecommended
-                    if (file.isRecommended) {
-                        setTypeface(null, android.graphics.Typeface.ITALIC)
-                    }
-                }.also { GlassDialogHelper.styleCheckBox(it) }
-                checkedPaths[file.filePath] = checkBox
-                container.addView(checkBox)
-            }
-        }
-
-        val d = GlassDialogHelper.showDialog(
-            context = ctx,
-            title = "Обнаружены дубликаты книг",
-            iconRes = R.drawable.ic_action_checklist,
-            contentView = scrollView,
-            wrapContentInCard = true,
-            cancelable = false,
-            positiveText = "Удалить выбранные",
-            positiveDestructive = true,
-            onPositive = {
-                val pathsToDelete = checkedPaths.filter { it.value.isChecked }.keys.toList()
-                YandexSyncState.duplicateResolution?.complete(pathsToDelete)
-                duplicatesDialogShowing = false
-            },
-            negativeText = "Отмена",
-            onNegative = {
-                YandexSyncState.duplicateResolution?.complete(emptyList())
-                duplicatesDialogShowing = false
-            },
-            onCancel = {
-                YandexSyncState.duplicateResolution?.complete(emptyList())
-                duplicatesDialogShowing = false
-            }
+        SyncConflictsAndOutboxDialogs.showDuplicatesResolutionDialog(
+            fragment = this,
+            getDuplicatesDialog = { duplicatesDialog },
+            setDuplicatesDialog = { duplicatesDialog = it },
+            setDuplicatesDialogShowing = { duplicatesDialogShowing = it },
+            groups = groups
         )
-        duplicatesDialog = d
     }
 
     override fun onDestroyView() {
@@ -1932,184 +1151,32 @@ class YandexSyncFragment : Fragment() {
         ctx: android.content.Context,
         state: YandexSyncState
     ) {
-        val dialogView = LayoutInflater.from(ctx).inflate(R.layout.dialog_sync_complete, null)
-        val tvProvider = dialogView.findViewById<TextView>(R.id.tvSyncCompleteProvider)
-        val tvNote = dialogView.findViewById<TextView>(R.id.tvSyncCompleteNote)
-        val layoutStats = dialogView.findViewById<View>(R.id.layoutSyncCompleteStats)
-        val tvDownloaded = dialogView.findViewById<TextView>(R.id.tvDownloadedCount)
-        val tvUploaded = dialogView.findViewById<TextView>(R.id.tvUploadedCount)
-        val btnOk = dialogView.findViewById<MaterialButton>(R.id.btnSyncCompleteOk)
-
-        tvProvider.text = state.providerTitle.ifBlank { "Яндекс Диск" }
-
-        val progressOnlySummary = SyncSettingsManager.isSyncProgressAndNotesOnly(ctx) &&
-            state.downloadedCount == 0 && state.uploadedCount == 0
-        if (progressOnlySummary) {
-            tvNote.visibility = View.VISIBLE
-            layoutStats.visibility = View.GONE
-        } else {
-            tvNote.visibility = View.GONE
-            layoutStats.visibility = View.VISIBLE
-            tvDownloaded.text = state.downloadedCount.toString()
-            tvUploaded.text = state.uploadedCount.toString()
-        }
-
-        activeDialog?.dismiss()
-        val dialog = AlertDialog.Builder(ctx)
-            .setView(dialogView)
-            .setCancelable(true)
-            .create()
-
-        btnOk.setOnClickListener { dialog.dismiss() }
-
-        dialog.setOnDismissListener {
-            if (activeDialog === dialog) {
-                activeDialog = null
-            }
-        }
-
-        dialog.show()
-        GlassDialogHelper.applyGlassWindow(dialog)
-        activeDialog = dialog
+        SyncFolderAndResultDialogs.showSyncCompleteDialog(
+            fragment = this,
+            getActiveDialog = { activeDialog },
+            setActiveDialog = { activeDialog = it },
+            dismissActiveDialog = { activeDialog?.dismiss() },
+            ctx = ctx,
+            state = state
+        )
     }
 
     private fun showYandexFolderSelectionDialog() {
-        val ctx = requireContext()
-        if (!SyncNetworkChecker(ctx).isConnected()) {
-            CustomToast.show(ctx, "Отсутствует подключение к интернету")
-            return
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            val pd = GlassDialogHelper.showProgressDialog(ctx, "Загрузка папок...")
-
-            var fetchError: Exception? = null
-            val folders = try {
-                withContext(Dispatchers.IO) {
-                    try {
-                        YandexDiskManager.getFolders(ctx, "/", throwOnError = true)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        fetchError = e
-                        emptyList()
-                    }
-                }
-            } finally {
-                if (pd.isShowing) {
-                    runCatching { pd.dismiss() }
-                }
-            }
-            if (!isAdded) return@launch
-
-            val yandexFetchError = fetchError
-            if (yandexFetchError != null) {
-                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(yandexFetchError))
-                if (!YandexDiskManager.isAuthorized(ctx)) {
-                    updateUi()
-                }
-                return@launch
-            }
-
-            val folderNames = folders.map { it.name }.toMutableList()
-            folderNames.add(0, "/")
-
-            activeDialog?.dismiss()
-            val d = GlassDialogHelper.showItemsDialog(
-                context = ctx,
-                title = "Папка на Яндекс Диске",
-                items = folderNames,
-                iconRes = R.drawable.ic_cloud_sync,
-                onSelected = { which ->
-                    val selectedPath = if (which == 0) "/" else folders[which - 1].path
-                    YandexDiskManager.setSyncFolder(ctx, selectedPath)
-                    updateUi()
-                }
-            )
-            activeDialog = d
-        }
+        SyncFolderAndResultDialogs.showYandexFolderSelectionDialog(
+            fragment = this,
+            setActiveDialog = { activeDialog = it },
+            dismissActiveDialog = { activeDialog?.dismiss() },
+            onFolderSelected = { updateUi() }
+        )
     }
 
     private fun showKaraDavFolderDialog() {
-        val ctx = requireContext()
-        if (!SyncNetworkChecker(ctx).isLocalOrInternetConnected()) {
-            CustomToast.show(ctx, "Нет подключения к домашней сети (Wi-Fi / LAN)")
-            return
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            val pd = GlassDialogHelper.showProgressDialog(ctx, "Чтение папок KaraDAV...")
-
-            var fetchError: Exception? = null
-            val folders = try {
-                withContext(Dispatchers.IO) {
-                    try {
-                        KaraDavSyncBackend(ctx).listFolders(ctx, "/", throwOnError = true)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        fetchError = e
-                        emptyList()
-                    }
-                }
-            } finally {
-                if (pd.isShowing) {
-                    runCatching { pd.dismiss() }
-                }
-            }
-            if (!isAdded) return@launch
-
-            val karaFetchError = fetchError
-            if (karaFetchError != null) {
-                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(karaFetchError))
-                return@launch
-            }
-
-            val folderPaths = folders.map { it.path }.toMutableList()
-            if (!folderPaths.contains("/")) folderPaths.add(0, "/")
-
-            activeDialog?.dismiss()
-            val d = GlassDialogHelper.showItemsDialog(
-                context = ctx,
-                title = "Папка на сервере KaraDAV",
-                items = folderPaths,
-                iconRes = R.drawable.ic_cloud_sync,
-                onSelected = { which ->
-                    KaraDavManager.setSyncFolder(ctx, folderPaths[which])
-                    updateUi()
-                },
-                neutralText = "Указать путь вручную",
-                onNeutral = {
-                    showManualKaraDavFolderInputDialog()
-                }
-            )
-            activeDialog = d
-        }
-    }
-
-    private fun showManualKaraDavFolderInputDialog() {
-        val ctx = requireContext()
-        val input = GlassDialogHelper.makeInput(
-            context = ctx,
-            initialText = KaraDavManager.getSyncFolder(ctx),
-            hint = "/Books",
-            singleLine = true
+        SyncFolderAndResultDialogs.showKaraDavFolderDialog(
+            fragment = this,
+            setActiveDialog = { activeDialog = it },
+            dismissActiveDialog = { activeDialog?.dismiss() },
+            onFolderSelected = { updateUi() }
         )
-        activeDialog?.dismiss()
-        val d = GlassDialogHelper.showDialog(
-            context = ctx,
-            title = "Путь к папке на KaraDAV",
-            iconRes = R.drawable.ic_cloud_sync,
-            contentView = input,
-            positiveText = "Сохранить",
-            onPositive = {
-                val raw = input.text.toString().trim().ifEmpty { "/Books" }
-                KaraDavManager.setSyncFolder(ctx, raw)
-                updateUi()
-            },
-            negativeText = "Отмена"
-        )
-        activeDialog = d
     }
 
     private fun updateLocalFolderDisplay() {
