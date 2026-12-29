@@ -60,10 +60,14 @@ class MainActivity : BaseActivity() {
             else -> com.nightread.app.data.ThemeHelper.shouldBeNightMode(this)
         }
 
-        if (hasShownSplash) {
+        val shouldSkipSplash = hasShownSplash || savedInstanceState != null
+        if (shouldSkipSplash) {
+            hasShownSplash = true
+            isSplashActive = false
+            hasAutoOpenedInSession = true
             window.statusBarColor = Color.TRANSPARENT
             setContentView(R.layout.activity_main)
-            initMainUI(savedInstanceState)
+            initMainUI(savedInstanceState, handleLaunchIntent = (savedInstanceState == null))
         } else {
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.parseColor("#0F1523")))
             window.statusBarColor = Color.parseColor("#0F1523")
@@ -82,6 +86,11 @@ class MainActivity : BaseActivity() {
         runSplashAnimation()
 
         val preventAutoOpen = intent.getBooleanExtra("PREVENT_AUTO_OPEN", false)
+        val requestedOpenBookSha1 = intent.getStringExtra("OPEN_BOOK_SHA1")?.takeIf { it.isNotBlank() }
+        if (requestedOpenBookSha1 != null) {
+            intent.removeExtra("OPEN_BOOK_SHA1")
+            setIntent(intent)
+        }
         var lastReadBookSha1: String? = null
         var shouldAutoOpen = false
 
@@ -89,7 +98,23 @@ class MainActivity : BaseActivity() {
             val startTime = System.currentTimeMillis()
 
             val taskLoadBooks = async(Dispatchers.IO) {
-                if (!preventAutoOpen && !hasAutoOpenedInSession) {
+                if (requestedOpenBookSha1 != null && !preventAutoOpen) {
+                    try {
+                        val db = com.nightread.app.data.AppDatabase.getDatabase(this@MainActivity)
+                        val requestedBook = db.bookDao().getBookBySha1(requestedOpenBookSha1)
+                        if (requestedBook != null && requestedBook.sha1.isNotEmpty()) {
+                            lastReadBookSha1 = requestedBook.sha1
+                            com.nightread.app.data.SafeProgressManager.getInstance(this@MainActivity)
+                                .saveLastOpenedBookId(requestedBook.sha1)
+                            com.nightread.app.data.SettingsManager.setLastReadBookSha1(this@MainActivity, requestedBook.sha1)
+                            com.nightread.app.data.SyncSettingsManager.recordLastReadBook(this@MainActivity, requestedBook.sha1)
+                            shouldAutoOpen = true
+                            hasAutoOpenedInSession = true
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w("MainActivity", "Startup requested-book lookup failed", e)
+                    }
+                } else if (!preventAutoOpen && !hasAutoOpenedInSession) {
                     try {
                         val progressMgr = com.nightread.app.data.SafeProgressManager.getInstance(this@MainActivity)
                         val safeSha1 = progressMgr.getLastOpenedBookId()
@@ -169,6 +194,8 @@ class MainActivity : BaseActivity() {
                 delay(250L - elapsed)
             }
 
+            if (isFinishing || isDestroyed) return@launch
+
             if (shouldAutoOpen && lastReadBookSha1 != null) {
                 isSplashActive = false
                 val openIntent = Intent(this@MainActivity, com.nightread.app.ui.BookReaderActivity::class.java).apply {
@@ -184,7 +211,7 @@ class MainActivity : BaseActivity() {
                 setContentView(R.layout.activity_main)
                 val mainRoot = findViewById<View>(R.id.drawer_layout) ?: findViewById<View>(R.id.fragment_container)
                 mainRoot?.alpha = 1f
-                initMainUI(savedInstanceState)
+                initMainUI(savedInstanceState, handleLaunchIntent = (savedInstanceState == null))
             }
 
             launch(Dispatchers.IO) {
@@ -276,7 +303,7 @@ class MainActivity : BaseActivity() {
         layoutSplashLoading?.animate()?.alpha(1f)?.translationY(0f)?.setDuration(850)?.setStartDelay(750)?.setInterpolator(OvershootInterpolator(1.2f))?.start()
     }
 
-    private fun initMainUI(savedInstanceState: Bundle?) {
+    private fun initMainUI(savedInstanceState: Bundle?, handleLaunchIntent: Boolean = false) {
         if (isMainUiInitialized) return
         isMainUiInitialized = true
 
@@ -440,7 +467,7 @@ class MainActivity : BaseActivity() {
             true
         }
 
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null || supportFragmentManager.findFragmentById(R.id.fragment_container) == null) {
             val lastFilter = getSharedPreferences("nav_prefs", MODE_PRIVATE)
                 .getString("last_selected_filter", "all") ?: "all"
 
@@ -464,8 +491,10 @@ class MainActivity : BaseActivity() {
             CustomToast.show(this, "Предыдущая фоновая синхронизация была прервана")
         }
 
-        handleIncomingBookIntent(intent)
-        handleContinueReadingIntent(intent)
+        if (handleLaunchIntent) {
+            handleIncomingBookIntent(intent)
+            handleContinueReadingIntent(intent)
+        }
     }
 
     override fun onResume() {
@@ -474,7 +503,7 @@ class MainActivity : BaseActivity() {
         if (!isSplashActive && !isMainUiInitialized) {
             window.statusBarColor = Color.TRANSPARENT
             setContentView(R.layout.activity_main)
-            initMainUI(null)
+            initMainUI(null, handleLaunchIntent = false)
         } else if (!isSplashActive) {
             findViewById<android.view.View>(R.id.starry_bg)?.let {
                 com.nightread.app.ui.GalaxyBgHelper.applyBackground(it)
@@ -586,6 +615,9 @@ class MainActivity : BaseActivity() {
     private fun handleContinueReadingIntent(intent: Intent?) {
         val sha1 = intent?.getStringExtra("OPEN_BOOK_SHA1")?.takeIf { it.isNotBlank() } ?: return
         intent.removeExtra("OPEN_BOOK_SHA1")
+        setIntent(intent)
+        isSplashActive = false
+        hasAutoOpenedInSession = true
         val readerIntent = Intent(this, com.nightread.app.ui.BookReaderActivity::class.java).apply {
             putExtra("BOOK_SHA1", sha1)
         }

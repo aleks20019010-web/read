@@ -176,7 +176,7 @@ class ReaderTtsMediaService : Service() {
         session.setMetadata(metadataBuilder.build())
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (snapshot.bookSha1.isNotBlank()) {
                 putExtra("OPEN_BOOK_SHA1", snapshot.bookSha1)
             }
