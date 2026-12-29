@@ -2,20 +2,13 @@ package com.nightread.app.ui
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.util.Log
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -25,7 +18,6 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -37,17 +29,15 @@ import com.nightread.app.data.BookEntity
 import com.nightread.app.data.NoteEntity
 import com.nightread.app.data.NoteExportHelper
 import com.nightread.app.data.NoteManager
-import com.nightread.app.data.SeriesRecognitionEngine
+import com.nightread.app.data.SettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.nightread.app.data.SettingsManager
 
 class BookDetailActivity : BaseActivity() {
 
@@ -465,63 +455,11 @@ class BookDetailActivity : BaseActivity() {
     }
 
     private fun showDeleteConfirmation() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        val hasPerm = com.nightread.app.util.StoragePermissionHelper.hasStoragePermission(this)
-        val cbDeleteFile = android.widget.CheckBox(this).apply {
-            text = "Также удалить файл с устройства"
-            isChecked = false
-        }.also { GlassDialogHelper.styleCheckBox(it) }
-        container.addView(cbDeleteFile)
-
-        if (!hasPerm) {
-            val hintView = TextView(this).apply {
-                text = "Примечание: без разрешения на доступ к файлам на внешнем хранилище файл с устройства может не удалиться."
-                textSize = 12f
-                setTextColor(GlassDialogHelper.WARNING)
-                setPadding(0, dpToPx(6), 0, 0)
-            }
-            container.addView(hintView)
-        }
-
-        GlassDialogHelper.showDialog(
-            context = this,
-            title = "Удалить книгу?",
-            message = "Удалить книгу «${currentBook?.title ?: "Без названия"}» из библиотеки?",
-            iconRes = R.drawable.ic_action_delete,
-            iconTint = GlassDialogHelper.DANGER,
-            contentView = container,
-            wrapContentInCard = true,
-            positiveText = "Удалить",
-            positiveDestructive = true,
-            onPositive = {
-                deleteBook(deleteFromDevice = cbDeleteFile.isChecked)
-            },
-            negativeText = "Отмена"
+        BookDetailDialogs.showDeleteConfirmation(
+            activity = this,
+            book = currentBook,
+            onDeleted = { finish() }
         )
-    }
-
-    private fun deleteBook(deleteFromDevice: Boolean) {
-        val sha1 = bookSha1 ?: return
-        val book = currentBook ?: return
-        lifecycleScope.launch {
-            val result = com.nightread.app.data.BookDeletionManager.deleteBooks(
-                context = this@BookDetailActivity,
-                books = listOf(book),
-                deleteFromDevice = deleteFromDevice,
-                recordAsDeleted = true
-            )
-            val msg = when {
-                !deleteFromDevice -> "Книга удалена из библиотеки"
-                result.failedFiles > 0 -> "Удалено из библиотеки, но файл с устройства удалить не удалось"
-                result.deletedFiles > 0 -> "Книга удалена из библиотеки и с устройства"
-                else -> "Книга удалена из библиотеки (файл на устройстве не найден)"
-            }
-            CustomToast.show(this@BookDetailActivity, msg)
-            finish()
-        }
     }
 
     private fun loadBookData() {
@@ -712,7 +650,7 @@ class BookDetailActivity : BaseActivity() {
             lifecycleScope.launch(Dispatchers.IO) {
                 val resolvedFile = com.nightread.app.data.BookFileResolver.resolveBookFile(this@BookDetailActivity, book, db)
                 val fileAnnotation = if (resolvedFile != null && resolvedFile.exists()) {
-                    readAnnotationFromFile(resolvedFile.absolutePath)
+                    BookAnnotationExtractor.readAnnotationFromFile(resolvedFile.absolutePath)
                 } else {
                     null
                 }
@@ -800,170 +738,7 @@ class BookDetailActivity : BaseActivity() {
         }
     }
 
-    private fun dpToPx(dp: Int): Int {
-        return TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            dp.toFloat(),
-            resources.displayMetrics
-        ).toInt()
-    }
-
-    private suspend fun readAnnotationFromFile(filePath: String): String? = withContext(Dispatchers.IO) {
-        val pathLower = filePath.lowercase(Locale.ROOT)
-        if (pathLower.endsWith(".epub")) {
-            val file = File(filePath)
-            if (file.exists()) {
-                val metadata = com.nightread.app.data.EpubIdentifierHelper.getEpubMetadata(file)
-                if (!metadata?.description.isNullOrBlank()) {
-                    return@withContext metadata!!.description
-                }
-            }
-        }
-        val bytes = readFirstBytesOfFb2(filePath)
-        if (bytes == null || bytes.isEmpty()) return@withContext null
-
-        val detectedEncoding = parseEncodingFromProlog(bytes)
-        val charsetsToTry = mutableListOf<String>()
-
-        if (detectedEncoding != null) {
-            charsetsToTry.add(detectedEncoding)
-        }
-
-        val fallbacks = listOf("UTF-8", "windows-1251", "KOI8-R", "ISO-8859-1")
-        for (fallback in fallbacks) {
-            if (!charsetsToTry.contains(fallback)) {
-                charsetsToTry.add(fallback)
-            }
-        }
-
-        for (charset in charsetsToTry) {
-            try {
-                if (!java.nio.charset.Charset.isSupported(charset)) continue
-                val bais = java.io.ByteArrayInputStream(bytes)
-                val annotation = extractAnnotationFromStream(bais, charset)
-                if (annotation != null && annotation.isNotEmpty()) {
-                    return@withContext annotation
-                }
-            } catch (e: Exception) {
-                Log.e("BookDetail", "Error parsing annotation with charset $charset", e)
-            }
-        }
-        null
-    }
-
-    private fun readFirstBytesOfFb2(filePath: String, limit: Int = 256 * 1024): ByteArray? {
-        val file = File(filePath)
-        if (!file.exists()) return null
-
-        val ext = file.extension.lowercase(Locale.ROOT)
-        if (ext == "zip") {
-            try {
-                java.io.FileInputStream(file).use { fis ->
-                    java.util.zip.ZipInputStream(fis).use { zis ->
-                        var entry = zis.nextEntry
-                        while (entry != null) {
-                            val entryName = entry.name.lowercase(Locale.ROOT)
-                            if (!entry.isDirectory && (entryName.endsWith(".fb2") || entryName.endsWith(".fb2.xml"))) {
-                                val bos = java.io.ByteArrayOutputStream()
-                                val buffer = ByteArray(4096)
-                                var totalRead = 0
-                                var read = 0
-                                while (totalRead < limit && zis.read(buffer).also { read = it } != -1) {
-                                    val toWrite = minOf(read, limit - totalRead)
-                                    bos.write(buffer, 0, toWrite)
-                                    totalRead += toWrite
-                                }
-                                return bos.toByteArray()
-                            }
-                            entry = zis.nextEntry
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("BookDetail", "Error reading ZIP file: $filePath", e)
-            }
-        } else {
-            try {
-                java.io.FileInputStream(file).use { fis ->
-                    val bos = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(4096)
-                    var totalRead = 0
-                    var read = 0
-                    while (totalRead < limit && fis.read(buffer).also { read = it } != -1) {
-                        val toWrite = minOf(read, limit - totalRead)
-                        bos.write(buffer, 0, toWrite)
-                        totalRead += toWrite
-                    }
-                    return bos.toByteArray()
-                }
-            } catch (e: Exception) {
-                Log.e("BookDetail", "Error reading FB2 file: $filePath", e)
-            }
-        }
-        return null
-    }
-
-    private fun parseEncodingFromProlog(bytes: ByteArray): String? {
-        try {
-            val size = minOf(bytes.size, 1024)
-            val header = String(bytes, 0, size, java.nio.charset.StandardCharsets.ISO_8859_1)
-            val match = """<\?xml[^>]*encoding=["']([^"']+)["']""".toRegex(RegexOption.IGNORE_CASE).find(header)
-            if (match != null) {
-                return match.groupValues[1].trim()
-            }
-        } catch (e: Exception) {
-            Log.e("BookDetail", "Error parsing XML prolog encoding", e)
-        }
-        return null
-    }
-
-    private fun extractAnnotationFromStream(inputStream: java.io.InputStream, charsetName: String): String? {
-        try {
-            val factory = org.xmlpull.v1.XmlPullParserFactory.newInstance()
-            factory.isNamespaceAware = false
-            val parser = factory.newPullParser()
-            val reader = java.io.InputStreamReader(inputStream, charsetName)
-            parser.setInput(reader)
-
-            var eventType = parser.eventType
-            var inAnnotation = false
-            val annotationText = java.lang.StringBuilder()
-
-            while (eventType != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                val tagName = parser.name?.lowercase(Locale.ROOT)
-                when (eventType) {
-                    org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                        if (tagName == "annotation" || tagName == "description") {
-                            inAnnotation = true
-                        }
-                    }
-                    org.xmlpull.v1.XmlPullParser.TEXT -> {
-                        if (inAnnotation) {
-                            val txt = parser.text
-                            if (txt != null) {
-                                annotationText.append(txt)
-                            }
-                        }
-                    }
-                    org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                        if (tagName == "p" && inAnnotation) {
-                            annotationText.append("\n")
-                        } else if (tagName == "annotation" || tagName == "description") {
-                            inAnnotation = false
-                            break
-                        }
-                    }
-                }
-                eventType = parser.next()
-            }
-
-            val result = annotationText.toString().trim()
-            return if (result.isNotEmpty()) result else null
-        } catch (e: Exception) {
-            Log.e("BookDetail", "Failed to parse XML using charset $charsetName", e)
-        }
-        return null
-    }
+    private fun dpToPx(dp: Int): Int = BookDetailDialogs.dpToPx(this, dp)
 
     private fun applyPaletteColors(palette: androidx.palette.graphics.Palette) {
         val defaultAccent = androidx.core.content.ContextCompat.getColor(this, R.color.accent)
@@ -1025,20 +800,7 @@ class BookDetailActivity : BaseActivity() {
     }
 
     private fun stylePill(view: TextView, selected: Boolean, accentHex: String = "#E5C07B") {
-        val accent = Color.parseColor(accentHex)
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(12).toFloat()
-            if (selected) {
-                setColor(Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                setStroke(dpToPx(1), accent)
-            } else {
-                setColor(Color.parseColor("#18FFFFFF"))
-                setStroke(dpToPx(1), Color.parseColor("#2AFFFFFF"))
-            }
-        }
-        view.background = bg
-        view.setTextColor(if (selected) accent else Color.parseColor("#C7CCD8"))
+        BookDetailDialogs.stylePill(view, selected, accentHex)
     }
 
     private fun renderShelvesAndStatus(book: BookEntity) {
@@ -1148,110 +910,15 @@ class BookDetailActivity : BaseActivity() {
 
     private fun showAddShelfDialog() {
         val book = currentBook ?: return
-        lifecycleScope.launch {
-            val allBooks = withContext(Dispatchers.IO) {
-                AppDatabase.getDatabase(this@BookDetailActivity).bookDao().getAllBooksSync()
+        BookDetailDialogs.showAddShelfDialog(
+            activity = this,
+            book = book,
+            getCurrentBook = { currentBook },
+            onBookUpdated = { updated ->
+                currentBook = updated
+                renderShelvesAndStatus(updated)
             }
-            val existingShelves = com.nightread.app.data.BookShelvesHelper.collectAllShelves(allBooks)
-            val suggestions = (existingShelves + com.nightread.app.data.BookShelvesHelper.DEFAULT_PRESET_SHELVES)
-                .distinctBy { it.lowercase(Locale.ROOT) }
-            val selected = com.nightread.app.data.BookShelvesHelper.parseShelves(book.tags).toMutableList()
-
-            val container = LinearLayout(this@BookDetailActivity).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            val pillsHolder = LinearLayout(this@BookDetailActivity).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-
-            fun rebuildSuggestionPills() {
-                pillsHolder.removeAllViews()
-                val availW = (resources.displayMetrics.widthPixels - dpToPx(108)).coerceAtLeast(dpToPx(180))
-                var row: LinearLayout? = null
-                var rowW = 0
-                for (name in suggestions) {
-                    val isSelected = selected.any { it.equals(name, ignoreCase = true) }
-                    val tv = TextView(this@BookDetailActivity).apply {
-                        text = if (isSelected) "✓ $name" else "+ $name"
-                        textSize = 13f
-                        setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                        setPadding(dpToPx(12), dpToPx(7), dpToPx(12), dpToPx(7))
-                        stylePill(this, isSelected)
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            val idx = selected.indexOfFirst { it.equals(name, ignoreCase = true) }
-                            if (idx >= 0) selected.removeAt(idx) else selected.add(name)
-                            rebuildSuggestionPills()
-                        }
-                    }
-                    tv.measure(
-                        View.MeasureSpec.makeMeasureSpec(availW, View.MeasureSpec.AT_MOST),
-                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-                    )
-                    val w = tv.measuredWidth + dpToPx(8)
-                    if (row == null || rowW + w > availW) {
-                        row = LinearLayout(this@BookDetailActivity).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            layoutParams = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT
-                            ).apply { bottomMargin = dpToPx(8) }
-                        }.also { pillsHolder.addView(it) }
-                        rowW = 0
-                    }
-                    row.addView(
-                        tv,
-                        LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { marginEnd = dpToPx(8) }
-                    )
-                    rowW += w
-                }
-            }
-            rebuildSuggestionPills()
-            container.addView(pillsHolder)
-
-            val etNewShelf = GlassDialogHelper.makeInput(
-                context = this@BookDetailActivity,
-                hint = getString(R.string.shelf_input_hint)
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dpToPx(6) }
-            }
-            container.addView(etNewShelf)
-
-            GlassDialogHelper.showDialog(
-                context = this@BookDetailActivity,
-                title = getString(R.string.shelf_dialog_title),
-                iconRes = R.drawable.ic_pin,
-                contentView = container,
-                positiveText = getString(R.string.shelf_save_action),
-                onPositive = {
-                    val customName = com.nightread.app.data.BookShelvesHelper.sanitizeShelfName(etNewShelf.text?.toString().orEmpty())
-                    if (customName.isNotEmpty() && selected.none { it.equals(customName, ignoreCase = true) }) {
-                        selected.add(customName)
-                    }
-                    val newTags = com.nightread.app.data.BookShelvesHelper.formatShelves(selected)
-                    val latest = currentBook ?: book
-                    val updated = latest.copy(tags = newTags)
-                    lifecycleScope.launch {
-                        val db = AppDatabase.getDatabase(this@BookDetailActivity)
-                        withContext(Dispatchers.IO) {
-                            db.bookDao().updateBook(updated)
-                            com.nightread.app.data.BookMetadataSyncStore.recordTagsChange(applicationContext, updated.sha1)
-                        }
-                        currentBook = updated
-                        renderShelvesAndStatus(updated)
-                        CustomToast.show(this@BookDetailActivity, getString(R.string.shelf_updated_toast))
-                    }
-                },
-                negativeText = getString(R.string.cancel)
-            )
-        }
+        )
     }
 
     private fun applyQuickReadingStatus(target: com.nightread.app.data.BookReadingStatus.ReadingCategory) {
@@ -1355,460 +1022,13 @@ class BookDetailActivity : BaseActivity() {
 
     private fun showEditBookDialog() {
         val book = currentBook ?: return
-        var pendingPickedCoverUri: Uri? = null
-        var pendingClearCover = false
-
-        fun makeFieldLabel(label: String): TextView {
-            return TextView(this).apply {
-                text = label
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(GlassDialogHelper.GOLD)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = dpToPx(10)
-                    bottomMargin = dpToPx(4)
-                }
-            }
-        }
-
-        val rootContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        // --- Cover Preview & Picker Row ---
-        val coverCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(14).toFloat()
-                setColor(Color.parseColor("#18FFFFFF"))
-                setStroke(dpToPx(1), Color.parseColor("#2AFFFFFF"))
-            }
-            setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dpToPx(4)
-            }
-        }
-
-        val coverFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dpToPx(64), dpToPx(92)).apply {
-                marginEnd = dpToPx(12)
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(10).toFloat()
-                setColor(Color.parseColor("#CC141B2D"))
-                setStroke(dpToPx(1), Color.parseColor("#55E5C07B"))
-            }
-            clipToOutline = true
-        }
-        val ivPreview = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        }
-        val tvPreviewLetter = TextView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
-            textSize = 26f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(GlassDialogHelper.GOLD)
-            text = book.title.take(1).uppercase(Locale.ROOT).ifEmpty { "?" }
-        }
-        coverFrame.addView(ivPreview)
-        coverFrame.addView(tvPreviewLetter)
-
-        val coverControls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val tvCoverStatus = TextView(this).apply {
-            text = getString(R.string.book_edit_cover_label)
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(GlassDialogHelper.TEXT_PRIMARY)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dpToPx(8)
-            }
-        }
-        val coverBtnsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val btnPickCover = TextView(this).apply {
-            text = getString(R.string.book_edit_cover_pick)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dpToPx(10), dpToPx(7), dpToPx(10), dpToPx(7))
-            stylePill(this, selected = true)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginEnd = dpToPx(8)
-            }
-        }
-        val btnResetCover = TextView(this).apply {
-            text = getString(R.string.book_edit_cover_reset)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(dpToPx(10), dpToPx(7), dpToPx(10), dpToPx(7))
-            stylePill(this, selected = false)
-            isClickable = true
-            isFocusable = true
-        }
-        coverBtnsRow.addView(btnPickCover)
-        coverBtnsRow.addView(btnResetCover)
-        coverControls.addView(tvCoverStatus)
-        coverControls.addView(coverBtnsRow)
-        coverCard.addView(coverFrame)
-        coverCard.addView(coverControls)
-        rootContainer.addView(coverCard)
-
-        fun refreshCoverPreview() {
-            when {
-                pendingPickedCoverUri != null -> {
-                    tvPreviewLetter.visibility = View.GONE
-                    ivPreview.load(pendingPickedCoverUri)
-                    tvCoverStatus.text = getString(R.string.book_edit_cover_selected)
-                }
-                pendingClearCover -> {
-                    ivPreview.setImageDrawable(null)
-                    tvPreviewLetter.visibility = View.VISIBLE
-                    tvCoverStatus.text = getString(R.string.book_edit_cover_reset_hint)
-                }
-                !book.coverPath.isNullOrBlank() && File(book.coverPath).exists() -> {
-                    tvPreviewLetter.visibility = View.GONE
-                    ivPreview.load(File(book.coverPath))
-                    tvCoverStatus.text = getString(R.string.book_edit_cover_label)
-                }
-                else -> {
-                    ivPreview.setImageDrawable(null)
-                    tvPreviewLetter.visibility = View.VISIBLE
-                    tvCoverStatus.text = getString(R.string.book_edit_cover_label)
-                }
-            }
-        }
-        refreshCoverPreview()
-
-        onCoverPickedCallback = { uri ->
-            if (uri != null) {
-                pendingPickedCoverUri = uri
-                pendingClearCover = false
-                refreshCoverPreview()
-            }
-        }
-        btnPickCover.setOnClickListener {
-            runCatching { pickCoverLauncher.launch("image/*") }
-        }
-        btnResetCover.setOnClickListener {
-            pendingPickedCoverUri = null
-            pendingClearCover = true
-            refreshCoverPreview()
-        }
-
-        // --- Editable Metadata Inputs ---
-        rootContainer.addView(makeFieldLabel(getString(R.string.book_edit_field_title)))
-        val etTitle = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.title,
-            hint = getString(R.string.book_edit_field_title),
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        BookDetailDialogs.showEditBookDialog(
+            activity = this,
+            book = book,
+            setCoverPickedCallback = { cb -> onCoverPickedCallback = cb },
+            launchCoverPicker = { pickCoverLauncher.launch("image/*") },
+            onSaved = { loadBookData() }
         )
-        rootContainer.addView(etTitle)
-
-        rootContainer.addView(makeFieldLabel(getString(R.string.book_edit_field_author)))
-        val etAuthor = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.author?.takeIf { it.isNotBlank() && it != "Неизвестен" }.orEmpty(),
-            hint = getString(R.string.book_edit_field_author),
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        )
-        rootContainer.addView(etAuthor)
-
-        val seriesLabelRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dpToPx(10)
-                bottomMargin = dpToPx(4)
-            }
-        }
-        val tvSeriesLbl = TextView(this).apply {
-            text = getString(R.string.book_edit_field_series)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(GlassDialogHelper.GOLD)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val tvIndexLbl = TextView(this).apply {
-            text = getString(R.string.book_edit_field_series_index)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(GlassDialogHelper.GOLD)
-            layoutParams = LinearLayout.LayoutParams(dpToPx(86), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        seriesLabelRow.addView(tvSeriesLbl)
-        seriesLabelRow.addView(tvIndexLbl)
-        rootContainer.addView(seriesLabelRow)
-
-        val seriesInputsRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val etSeries = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.series.orEmpty(),
-            hint = getString(R.string.book_edit_field_series),
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        ).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dpToPx(8)
-            }
-        }
-        val etSeriesIndex = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.seriesIndex?.takeIf { it > 0 }?.toString().orEmpty(),
-            hint = "№",
-            inputTypeFlags = InputType.TYPE_CLASS_NUMBER
-        ).apply {
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dpToPx(86), ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        seriesInputsRow.addView(etSeries)
-        seriesInputsRow.addView(etSeriesIndex)
-        rootContainer.addView(seriesInputsRow)
-
-        val btnAutoSeries = TextView(this).apply {
-            text = getString(R.string.book_edit_auto_series)
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6))
-            stylePill(this, selected = true)
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dpToPx(8)
-            }
-            setOnClickListener {
-                val match = SeriesRecognitionEngine.extractSeries(
-                    title = etTitle.text?.toString().orEmpty(),
-                    filename = book.filePath?.substringAfterLast('/')
-                )
-                if (match != null) {
-                    etSeries.setText(match.seriesName)
-                    match.seriesIndex?.let { idx ->
-                        etSeriesIndex.setText(idx.toInt().toString())
-                    }
-                } else {
-                    CustomToast.show(this@BookDetailActivity, getString(R.string.book_edit_auto_series_not_found))
-                }
-            }
-        }
-        rootContainer.addView(btnAutoSeries)
-
-        rootContainer.addView(makeFieldLabel(getString(R.string.book_edit_field_language)))
-        val etLanguage = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.language ?: "ru",
-            hint = "ru / en / de",
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT
-        )
-        rootContainer.addView(etLanguage)
-
-        rootContainer.addView(makeFieldLabel(getString(R.string.book_edit_field_annotation)))
-        val etAnnotation = GlassDialogHelper.makeInput(
-            context = this,
-            initialText = book.annotation?.takeIf { it != "Аннотация отсутствует" }.orEmpty(),
-            hint = getString(R.string.book_edit_field_annotation),
-            inputTypeFlags = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
-            singleLine = false,
-            minLines = 3,
-            maxLines = 6
-        )
-        rootContainer.addView(etAnnotation)
-
-        val scrollView = NestedScrollView(this).apply {
-            isVerticalScrollBarEnabled = true
-            addView(rootContainer)
-            post {
-                val maxH = (resources.displayMetrics.heightPixels * 0.56f).toInt()
-                if (height > maxH) {
-                    layoutParams = layoutParams.apply { height = maxH }
-                }
-            }
-        }
-
-        val dialog = GlassDialogHelper.buildDialog(
-            context = this,
-            title = getString(R.string.book_edit_title),
-            iconRes = R.drawable.ic_action_edit,
-            contentView = scrollView,
-            positiveText = getString(R.string.shelf_save_action),
-            positiveAutoDismiss = false,
-            onPositive = { dlg ->
-                val newTitle = etTitle.text?.toString()?.trim().orEmpty()
-                if (newTitle.isEmpty()) {
-                    CustomToast.show(this@BookDetailActivity, getString(R.string.book_edit_empty_title_error))
-                    return@buildDialog
-                }
-                val newAuthor = etAuthor.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Неизвестен"
-                val newSeries = etSeries.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                val newSeriesIndex = etSeriesIndex.text?.toString()?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-                val newLanguage = etLanguage.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "ru"
-                val newAnnotation = etAnnotation.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-
-                val pickedUri = pendingPickedCoverUri
-                val shouldClearCover = pendingClearCover
-
-                lifecycleScope.launch {
-                    val savedOk = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val db = AppDatabase.getDatabase(this@BookDetailActivity)
-                            val latest = db.bookDao().getBookBySha1(book.sha1) ?: book
-                            val resolvedCoverPath = when {
-                                pickedUri != null -> saveCustomCoverFromUri(pickedUri, book.sha1) ?: latest.coverPath
-                                shouldClearCover -> {
-                                    deleteCustomCoversForSha1(book.sha1, latest.coverPath)
-                                    null
-                                }
-                                else -> latest.coverPath
-                            }
-                            val coverAction = when {
-                                pickedUri != null && resolvedCoverPath != null && resolvedCoverPath != latest.coverPath ->
-                                    com.nightread.app.data.BookMetadataSyncStore.CoverAction.CUSTOM
-                                shouldClearCover ->
-                                    com.nightread.app.data.BookMetadataSyncStore.CoverAction.CLEARED
-                                else ->
-                                    com.nightread.app.data.BookMetadataSyncStore.CoverAction.UNCHANGED
-                            }
-                            val updated = latest.copy(
-                                title = newTitle,
-                                author = newAuthor,
-                                series = newSeries,
-                                seriesIndex = if (newSeries != null) newSeriesIndex else null,
-                                language = newLanguage,
-                                annotation = newAnnotation,
-                                coverPath = resolvedCoverPath
-                            )
-                            db.bookDao().updateBook(updated)
-                            com.nightread.app.data.BookMetadataSyncStore.recordMetadataEdit(
-                                applicationContext,
-                                updated,
-                                coverAction
-                            )
-                            com.nightread.app.data.ReaderDocumentCache.invalidate(book.sha1)
-                            com.nightread.app.util.LauncherShortcutHelper.refresh(applicationContext)
-                        }.isSuccess
-                    }
-                    if (savedOk) {
-                        dlg.dismiss()
-                        CustomToast.show(this@BookDetailActivity, getString(R.string.book_edit_saved_toast))
-                        loadBookData()
-                    } else {
-                        CustomToast.show(this@BookDetailActivity, getString(R.string.book_edit_save_error_toast))
-                    }
-                }
-            },
-            negativeText = getString(R.string.cancel)
-        )
-        dialog.setOnDismissListener {
-            onCoverPickedCallback = null
-        }
-        dialog.show()
-        GlassDialogHelper.applyGlassWindow(dialog)
-    }
-
-    private fun deleteCustomCoversForSha1(sha1: String, currentCoverPath: String?) {
-        val coversDir = File(filesDir, "covers")
-        if (coversDir.exists()) {
-            coversDir.listFiles()?.forEach { file ->
-                if (file.name.startsWith("${sha1}_custom_") || file.name == "${sha1}.jpg") {
-                    runCatching { file.delete() }
-                }
-            }
-        }
-        if (!currentCoverPath.isNullOrBlank()) {
-            val f = File(currentCoverPath)
-            if (f.exists() && f.parentFile?.absolutePath == coversDir.absolutePath) {
-                runCatching { f.delete() }
-            }
-        }
-    }
-
-    private fun saveCustomCoverFromUri(uri: Uri, sha1: String): String? {
-        return try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            }
-            val maxEdge = 1024
-            var sampleSize = 1
-            while ((boundsOpts.outWidth / sampleSize) > maxEdge * 2 || (boundsOpts.outHeight / sampleSize) > maxEdge * 2) {
-                sampleSize *= 2
-            }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded = contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return null
-
-            val scaled = if (decoded.width > maxEdge || decoded.height > maxEdge) {
-                val ratio = minOf(maxEdge.toFloat() / decoded.width, maxEdge.toFloat() / decoded.height)
-                val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
-                val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
-            }
-
-            val coversDir = File(filesDir, "covers")
-            if (!coversDir.exists()) coversDir.mkdirs()
-            coversDir.listFiles()?.forEach { file ->
-                if (file.name.startsWith("${sha1}_custom_")) {
-                    runCatching { file.delete() }
-                }
-            }
-            val outFile = File(coversDir, "${sha1}_custom_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(outFile).use { fos ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 90, fos)
-            }
-            if (!scaled.isRecycled) scaled.recycle()
-            outFile.absolutePath
-        } catch (e: Exception) {
-            Log.e("BookDetailActivity", "Failed to save custom cover from uri=$uri", e)
-            null
-        }
     }
 
     private fun adjustAlpha(color: Int, factor: Float): Int {
