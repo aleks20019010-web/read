@@ -736,13 +736,17 @@ internal class ReaderSessionState(
 
     fun openBookmarksSheet() {
         fragmentActivity?.supportFragmentManager?.let { fm ->
-            BookmarksListBottomSheet.newInstance(sha1).show(fm, "BookmarksList")
+            if (!fm.isStateSaved && fm.findFragmentByTag("BookmarksList") == null) {
+                BookmarksListBottomSheet.newInstance(sha1).show(fm, "BookmarksList")
+            }
         }
     }
 
     fun openSettingsSheet() {
         fragmentActivity?.supportFragmentManager?.let { fm ->
-            SettingsBottomSheet().show(fm, "SettingsBottomSheet")
+            if (!fm.isStateSaved && fm.findFragmentByTag("SettingsBottomSheet") == null) {
+                SettingsBottomSheet().show(fm, "SettingsBottomSheet")
+            }
         }
     }
 

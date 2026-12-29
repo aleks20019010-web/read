@@ -2002,8 +2002,9 @@ class YandexSyncFragment : Fragment() {
             }
             if (!isAdded) return@launch
 
-            if (fetchError != null) {
-                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(fetchError!!))
+            val yandexFetchError = fetchError
+            if (yandexFetchError != null) {
+                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(yandexFetchError))
                 if (!YandexDiskManager.isAuthorized(ctx)) {
                     updateUi()
                 }
@@ -2058,8 +2059,9 @@ class YandexSyncFragment : Fragment() {
             }
             if (!isAdded) return@launch
 
-            if (fetchError != null) {
-                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(fetchError!!))
+            val karaFetchError = fetchError
+            if (karaFetchError != null) {
+                CustomToast.show(ctx, com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(karaFetchError))
                 return@launch
             }
 

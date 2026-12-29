@@ -16,7 +16,6 @@ import android.widget.AdapterView
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.ScrollView
@@ -27,8 +26,6 @@ import android.widget.Toast
 import androidx.appcompat.widget.SwitchCompat
 import androidx.cardview.widget.CardView
 import androidx.fragment.app.DialogFragment
-import android.transition.AutoTransition
-import android.transition.TransitionManager
 import com.nightread.app.R
 import com.nightread.app.data.ReaderTtsManager
 import com.nightread.app.data.ReadingTimeEstimator

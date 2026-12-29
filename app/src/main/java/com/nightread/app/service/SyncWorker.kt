@@ -63,6 +63,8 @@ class SyncWorker(
             val workManager = androidx.work.WorkManager.getInstance(context)
             val manualWorkInfos = try {
                 workManager.getWorkInfosForUniqueWork("YandexSyncUniqueWork").get()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Exception) {
                 emptyList()
             }
@@ -75,6 +77,8 @@ class SyncWorker(
             val db = AppDatabase.getDatabase(context)
             val hasBooks = try {
                 db.bookDao().getAllSha1s().isNotEmpty()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (_: Exception) {
                 false
             }

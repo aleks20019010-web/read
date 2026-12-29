@@ -670,7 +670,7 @@ class SyncOrchestrator(
                                             val isGenericZip = fileLowerName.endsWith(".zip") &&
                                                 !fileLowerName.endsWith(".fb2.zip") &&
                                                 !fileLowerName.endsWith(".fb3.zip")
-                                            val finalSize = if ((file.size ?: 0L) > 0L) file.size!! else tempFile.length()
+                                            val finalSize = file.size?.takeIf { it > 0L } ?: tempFile.length()
                                             if (isGenericZip && !com.nightread.app.scanner.processors.ZipProcessor.hasSupportedBookInside(tempFile)) {
                                                 nonBookCloudPaths.add(normalizedPath)
                                                 cacheManager.save(CloudFileCache.NON_BOOK_MARKER, cacheKey, file.modified ?: "", finalSize)
@@ -1183,11 +1183,11 @@ class SyncOrchestrator(
                                                         )
                                                     }
                                                     if (resolvedCloud != null) {
-                                                        if (!cloudProgress?.anchorSnippet.isNullOrBlank()) {
+                                                        cloudProgress?.anchorSnippet?.takeIf { it.isNotBlank() }?.let { snippet ->
                                                             ReadingPositionAnchorHelper.saveLastAnchorSnippet(
                                                                 context,
                                                                 savedSha1,
-                                                                cloudProgress!!.anchorSnippet
+                                                                snippet
                                                             )
                                                         }
                                                         readerPrefs.edit()

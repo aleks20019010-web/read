@@ -205,7 +205,11 @@ class SettingsFragment : Fragment() {
         }
 
         view.findViewById<Button>(R.id.btnDeleteDuplicates).setOnClickListener {
-            CleanupDialogFragment().show(parentFragmentManager, "CleanupDialogFragment")
+            if (!parentFragmentManager.isStateSaved &&
+                parentFragmentManager.findFragmentByTag("CleanupDialogFragment") == null
+            ) {
+                CleanupDialogFragment().show(parentFragmentManager, "CleanupDialogFragment")
+            }
         }
 
         // --- ЯНДЕКС ДИСК СИНХРОНИЗАЦИЯ ---

@@ -560,9 +560,10 @@ object YandexDiskManager {
 
             val response: ResourceResponse? = try {
                 retryWithDelay(maxAttempts = maxAttempts, initialDelayMs = 1500) {
-                    if (!nextUrl.isNullOrBlank()) {
-                        Log.d(TAG, "getAllFilesFromFolder: Fetching page $page via _links.next: $nextUrl")
-                        activeApi.getResourcesByUrl(authHeader, nextUrl!!)
+                    val currentNextUrl = nextUrl
+                    if (!currentNextUrl.isNullOrBlank()) {
+                        Log.d(TAG, "getAllFilesFromFolder: Fetching page $page via _links.next: $currentNextUrl")
+                        activeApi.getResourcesByUrl(authHeader, currentNextUrl)
                     } else {
                         Log.d(TAG, "getAllFilesFromFolder: Fetching page $page via path: $cleanPath, limit=$limit, offset=$offset")
                         activeApi.getResource(authHeader, cleanPath, limit = limit, offset = offset)

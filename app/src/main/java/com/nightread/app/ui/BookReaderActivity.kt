@@ -552,17 +552,17 @@ class BookReaderActivity : FragmentActivity() {
         lifecycleScope.launch {
             val result = DictionaryDownloader.lookupOffline(this@BookReaderActivity, word)
             val message = DictionaryDownloader.formatLookupSummary(result)
-            val hasTranslation = !result.translation.isNullOrBlank()
+            val translation = result.translation?.takeIf { it.isNotBlank() }
             GlassDialogHelper.showDialog(
                 context = this@BookReaderActivity,
                 title = "Словарь: ${word.trim()}",
                 message = message,
                 iconRes = R.drawable.ic_word_translate,
                 positiveText = "Понятно",
-                neutralText = if (hasTranslation) "Сохранить в заметки" else null,
-                onNeutral = if (hasTranslation) {
+                neutralText = if (translation != null) "Сохранить в заметки" else null,
+                onNeutral = if (translation != null) {
                     {
-                        saveNoteForBook(word.trim(), result.translation!!)
+                        saveNoteForBook(word.trim(), translation)
                     }
                 } else null
             )
@@ -821,7 +821,7 @@ class BookReaderActivity : FragmentActivity() {
                 try {
                     com.nightread.app.data.SafeProgressManager.getInstance(this).saveProgressWithTimestamp(
                         bookId = openedBookSha1,
-                        pageIndex = page,
+                        pageIndex = safePage,
                         totalPages = totalPages,
                         textOffset = safeOffset,
                         timestamp = ts
@@ -843,7 +843,7 @@ class BookReaderActivity : FragmentActivity() {
                     timestamp = ts,
                     delaySeconds = 2L
                 )
-                if (totalPages > 0 && ((page + 1).toFloat() / totalPages.toFloat()) >= 0.80f) {
+                if (totalPages > 0 && ((safePage + 1).toFloat() / totalPages.toFloat()) >= 0.80f) {
                     com.nightread.app.service.SilentBookPrefetchWorker.scheduleNextSeriesVolumePrefetch(applicationContext)
                 }
             }

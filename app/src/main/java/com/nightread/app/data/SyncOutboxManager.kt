@@ -250,16 +250,18 @@ object SyncOutboxManager {
 
     fun markBookMetaSynced(context: Context, bookId: String, syncedAtMs: Long = System.currentTimeMillis()) = synchronized(lock) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val hasNewerNotes = prefs.getLong(KEY_NOTES_DIRTY_TS, 0L) > syncedAtMs
+        val hasNewerBookmarks = prefs.getLong(KEY_BOOKMARKS_DIRTY_TS, 0L) > syncedAtMs
+        if (hasNewerNotes || hasNewerBookmarks) {
+            refreshCountLocked(context)
+            return@synchronized
+        }
         val current = prefs.getStringSet(KEY_META_DIRTY_BOOKS, emptySet())?.toMutableSet() ?: mutableSetOf()
         current.remove(bookId.trim())
         val editor = prefs.edit().putStringSet(KEY_META_DIRTY_BOOKS, current)
         if (current.isEmpty()) {
-            if (prefs.getLong(KEY_NOTES_DIRTY_TS, 0L) <= syncedAtMs) {
-                editor.putBoolean(KEY_NOTES_DIRTY, false)
-            }
-            if (prefs.getLong(KEY_BOOKMARKS_DIRTY_TS, 0L) <= syncedAtMs) {
-                editor.putBoolean(KEY_BOOKMARKS_DIRTY, false)
-            }
+            editor.putBoolean(KEY_NOTES_DIRTY, false)
+            editor.putBoolean(KEY_BOOKMARKS_DIRTY, false)
         }
         editor.apply()
         refreshCountLocked(context)

@@ -167,6 +167,11 @@ object ReadingPositionAnchorHelper {
             if (c == '<') {
                 val close = raw.indexOf('>', i + 1)
                 if (close in (i + 1) until minOf(raw.length, i + 120)) {
+                    if (!lastWasSpace) {
+                        sb.append(' ')
+                        rawMap[mappedLen++] = i
+                        lastWasSpace = true
+                    }
                     i = close + 1
                     continue
                 }
@@ -178,6 +183,11 @@ object ReadingPositionAnchorHelper {
             ) {
                 val close = raw.indexOf(']', i + 1)
                 if (close > i) {
+                    if (!lastWasSpace) {
+                        sb.append(' ')
+                        rawMap[mappedLen++] = i
+                        lastWasSpace = true
+                    }
                     i = close + 1
                     continue
                 }
@@ -185,6 +195,11 @@ object ReadingPositionAnchorHelper {
             if (c == '@' && raw.startsWith("@@NR_SAFE_", i)) {
                 val close = raw.indexOf("@@", i + 10)
                 if (close in (i + 10) until minOf(raw.length, i + 32)) {
+                    if (!lastWasSpace) {
+                        sb.append(' ')
+                        rawMap[mappedLen++] = i
+                        lastWasSpace = true
+                    }
                     i = close + 2
                     continue
                 }
