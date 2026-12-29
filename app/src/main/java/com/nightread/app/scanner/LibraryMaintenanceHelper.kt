@@ -14,6 +14,7 @@ import com.nightread.app.data.BookMaintenanceRow
 import com.nightread.app.data.BookMetadataSyncStore
 import com.nightread.app.data.BookSeriesBackfillUpdate
 import com.nightread.app.data.SeriesRecognitionEngine
+import com.nightread.app.scanner.processors.BookCoverBackfillHelper
 import com.nightread.app.scanner.processors.ZipProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
