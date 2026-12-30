@@ -1,8 +1,8 @@
 package com.nightread.app.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -26,31 +26,32 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.work.WorkManager
 import com.google.android.material.button.MaterialButton
 import com.nightread.app.MainActivity
 import com.nightread.app.R
+import com.nightread.app.data.AutoSyncStatusEvent
 import com.nightread.app.data.CloudProgressSyncHelper
+import com.nightread.app.data.DuplicateGroup
 import com.nightread.app.data.KaraDavManager
 import com.nightread.app.data.PositionHistoryManager
-import com.nightread.app.data.SettingsManager
 import com.nightread.app.data.SyncBackendFactory
 import com.nightread.app.data.SyncCancellationManager
 import com.nightread.app.data.SyncErrorHandler
 import com.nightread.app.data.SyncNetworkChecker
+import com.nightread.app.data.SyncOutboxManager
 import com.nightread.app.data.SyncProvider
 import com.nightread.app.data.SyncSettingsManager
 import com.nightread.app.data.YandexDiskManager
 import com.nightread.app.data.YandexSyncState
 import com.nightread.app.service.SyncWorker
 import com.nightread.app.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Экран синхронизации книг, заметок и прогресса чтения.
@@ -127,10 +128,9 @@ class YandexSyncFragment : Fragment() {
     private var duplicatesDialogShowing = false
     private var duplicatesDialog: AlertDialog? = null
     private var activeDialog: AlertDialog? = null
-    private var progressPullJob: kotlinx.coroutines.Job? = null
-    private var yandexInfoJob: kotlinx.coroutines.Job? = null
-    private var pendingConflictsCard: LinearLayout? = null
-    private var txtPendingConflictsTitle: TextView? = null
+    private var progressPullJob: Job? = null
+    private var yandexInfoJob: Job? = null
+    private val pendingConflictsCardHelper = SyncPendingConflictsCardHelper()
 
     private val authLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (!isAdded) return@registerForActivityResult
@@ -174,7 +174,17 @@ class YandexSyncFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View? {
         val view = inflater.inflate(R.layout.fragment_sync, container, false)
+        bindViews(view)
+        setupComposeAnimation()
+        pendingConflictsCardHelper.setup(view.context, txtLastSync) {
+            openPendingConflictsResolver()
+        }
+        selectedProvider = SyncSettingsManager.getSelectedProvider(requireContext())
+        setupControls(view)
+        return view
+    }
 
+    private fun bindViews(view: View) {
         btnMenu = view.findViewById(R.id.header_btn_left)
         view.findViewById<TextView>(R.id.header_title)?.text = getString(R.string.drawer_sync)
 
@@ -228,6 +238,10 @@ class YandexSyncFragment : Fragment() {
         txtIndividualProgressCount = view.findViewById(R.id.txtIndividualProgressCount)
 
         composeSyncAnimation = view.findViewById(R.id.composeSyncAnimation)
+        txtLastSync = view.findViewById(R.id.txtLastSync)
+    }
+
+    private fun setupComposeAnimation() {
         composeSyncAnimation.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -237,12 +251,9 @@ class YandexSyncFragment : Fragment() {
                 }
             }
         }
+    }
 
-        txtLastSync = view.findViewById(R.id.txtLastSync)
-        setupPendingConflictsCard(view.context, txtLastSync)
-
-        selectedProvider = SyncSettingsManager.getSelectedProvider(requireContext())
-
+    private fun setupControls(view: View) {
         switchProgressAndNotesOnly.isChecked = SyncSettingsManager.isSyncProgressAndNotesOnly(requireContext())
         switchProgressAndNotesOnly.setOnCheckedChangeListener { _, isChecked ->
             SyncSettingsManager.setSyncProgressAndNotesOnly(requireContext(), isChecked)
@@ -325,7 +336,7 @@ class YandexSyncFragment : Fragment() {
             if (YandexSyncState.state.value.isRunning) {
                 cancelForegroundSync()
             } else {
-                startSyncWithPermissionsCheck(syncWorkerModeFor(selectedProvider))
+                startSyncWithPermissionsCheck(SyncWorkerCoordinator.syncWorkerModeFor(selectedProvider))
             }
         }
 
@@ -336,51 +347,16 @@ class YandexSyncFragment : Fragment() {
         btnCancelSync.setOnClickListener {
             cancelForegroundSync()
         }
-
-        return view
-    }
-
-    private fun syncWorkerModeFor(provider: SyncProvider): String = when (provider) {
-        SyncProvider.YANDEX_DISK -> SyncWorker.PROVIDER_YANDEX
-        SyncProvider.KARADAV -> SyncWorker.PROVIDER_KARADAV
-    }
-
-    private fun isAnySyncWorkerActive(workManager: androidx.work.WorkManager): Boolean {
-        val manualInfos = workManager.getWorkInfosForUniqueWork("YandexSyncUniqueWork").get()
-        val yandexAutoInfos = workManager.getWorkInfosForUniqueWork("YandexAutoSyncWork").get()
-        val yandexImmInfos = workManager.getWorkInfosForUniqueWork("YandexAutoSyncImmediateWork").get()
-        val karaDavAutoInfos = workManager.getWorkInfosForUniqueWork("KaraDavAutoSyncWork").get()
-        val karaDavImmInfos = workManager.getWorkInfosForUniqueWork("KaraDavAutoSyncImmediateWork").get()
-        return manualInfos.any {
-            it.state == androidx.work.WorkInfo.State.RUNNING ||
-                it.state == androidx.work.WorkInfo.State.ENQUEUED
-        } || yandexAutoInfos.any {
-            it.state == androidx.work.WorkInfo.State.RUNNING
-        } || yandexImmInfos.any {
-            it.state == androidx.work.WorkInfo.State.RUNNING
-        } || karaDavAutoInfos.any {
-            it.state == androidx.work.WorkInfo.State.RUNNING
-        } || karaDavImmInfos.any {
-            it.state == androidx.work.WorkInfo.State.RUNNING
-        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val context = requireContext().applicationContext
-        val workManager = androidx.work.WorkManager.getInstance(context)
+        val workManager = WorkManager.getInstance(context)
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val isWorkerActive = withContext(Dispatchers.IO) {
-                    isAnySyncWorkerActive(workManager)
-                }
-                if (!isWorkerActive) {
-                    if (SyncSettingsManager.isSyncing(context) || YandexSyncState.state.value.isRunning) {
-                        Log.w("SYNC_FRAGMENT_ERROR", "Resetting stale sync state on load.")
-                        SyncSettingsManager.setSyncing(context, false)
-                        SyncCancellationManager.reset()
-                        YandexSyncState.reset()
-                    }
+                withContext(Dispatchers.IO) {
+                    SyncWorkerCoordinator.resetStaleSyncStateIfIdle(context, workManager)
                 }
             } catch (e: Exception) {
                 Log.e("SYNC_FRAGMENT_ERROR", "Error checking WorkManager state", e)
@@ -404,7 +380,7 @@ class YandexSyncFragment : Fragment() {
                     return@launch
                 }
                 val isWorkerActive = try {
-                    isAnySyncWorkerActive(androidx.work.WorkManager.getInstance(ctx))
+                    SyncWorkerCoordinator.isAnySyncWorkerActive(WorkManager.getInstance(ctx))
                 } catch (_: Exception) {
                     false
                 }
@@ -435,7 +411,14 @@ class YandexSyncFragment : Fragment() {
         val yandexAuthorized = YandexDiskManager.isAuthorized(ctx)
         val karaDavConfigured = KaraDavManager.isConfigured(ctx)
 
-        updateProviderTabsUi(yandexAuthorized, karaDavConfigured)
+        SyncProgressAndStatusBinder.renderProviderTabs(
+            ctx = ctx,
+            selectedProvider = selectedProvider,
+            yandexAuthorized = yandexAuthorized,
+            karaDavConfigured = karaDavConfigured,
+            btnProviderYandex = btnProviderYandex,
+            btnProviderKaraDav = btnProviderKaraDav
+        )
 
         cardConnection.visibility = View.GONE
         cardKaraDavConnection.visibility = View.GONE
@@ -447,7 +430,17 @@ class YandexSyncFragment : Fragment() {
             }
             SyncProvider.KARADAV -> {
                 cardKaraDavConnection.visibility = View.VISIBLE
-                updateKaraDavCardUi(ctx, karaDavConfigured)
+                SyncProgressAndStatusBinder.renderKaraDavCard(
+                    ctx = ctx,
+                    configured = karaDavConfigured,
+                    karaDavStatusValue = karaDavStatusValue,
+                    layoutKaraDavInfo = layoutKaraDavInfo,
+                    txtKaraDavUrl = txtKaraDavUrl,
+                    txtKaraDavAuth = txtKaraDavAuth,
+                    btnKaraDavConfigure = btnKaraDavConfigure,
+                    btnKaraDavTest = btnKaraDavTest,
+                    btnKaraDavDisconnect = btnKaraDavDisconnect
+                )
             }
         }
 
@@ -483,8 +476,8 @@ class YandexSyncFragment : Fragment() {
                 View.GONE
             }
 
-            refreshLastSyncTime()
-            updatePendingConflictsCardUi(PositionHistoryManager.refreshPendingConflictsCount(ctx))
+            SyncProgressAndStatusBinder.renderLastSyncTime(ctx, selectedProvider, txtLastSync)
+            pendingConflictsCardHelper.updateCount(PositionHistoryManager.refreshPendingConflictsCount(ctx))
         } else {
             cardSync.visibility = View.GONE
             layoutSyncProgress.visibility = View.GONE
@@ -493,32 +486,7 @@ class YandexSyncFragment : Fragment() {
         updateLocalFolderDisplay()
     }
 
-    private fun updateProviderTabsUi(
-        yandexAuthorized: Boolean,
-        karaDavConfigured: Boolean
-    ) {
-        val goldColor = Color.parseColor("#E5C07B")
-        val darkText = Color.parseColor("#12141A")
-        val inactiveBg = ContextCompat.getColor(requireContext(), R.color.accent_light)
-        val inactiveText = ContextCompat.getColor(requireContext(), R.color.text_secondary)
-
-        fun styleTab(button: MaterialButton, titleRes: Int, configured: Boolean, selected: Boolean) {
-            val base = getString(titleRes)
-            button.text = if (configured) "$base ✓" else base
-            if (selected) {
-                button.backgroundTintList = ColorStateList.valueOf(goldColor)
-                button.setTextColor(darkText)
-            } else {
-                button.backgroundTintList = ColorStateList.valueOf(inactiveBg)
-                button.setTextColor(inactiveText)
-            }
-        }
-
-        styleTab(btnProviderYandex, R.string.sync_provider_yandex, yandexAuthorized, selectedProvider == SyncProvider.YANDEX_DISK)
-        styleTab(btnProviderKaraDav, R.string.sync_provider_karadav, karaDavConfigured, selectedProvider == SyncProvider.KARADAV)
-    }
-
-    private fun updateYandexCardUi(ctx: android.content.Context, authorized: Boolean) {
+    private fun updateYandexCardUi(ctx: Context, authorized: Boolean) {
         if (authorized) {
             statusValue.text = getString(R.string.sync_status_connected)
             statusValue.setTextColor(Color.parseColor("#E5C07B"))
@@ -553,7 +521,7 @@ class YandexSyncFragment : Fragment() {
                         0
                     }
                     progressStorage.progress = percent
-                } catch (e: kotlinx.coroutines.CancellationException) {
+                } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.e("SYNC_FRAGMENT_ERROR", "Error loading disk info in updateUi", e)
@@ -565,7 +533,7 @@ class YandexSyncFragment : Fragment() {
                     }
                     statusValue.text = "Нет связи"
                     statusValue.setTextColor(Color.parseColor("#EF5350"))
-                    val friendly = com.nightread.app.data.SyncErrorHandler.getUserFriendlyMessage(e)
+                    val friendly = SyncErrorHandler.getUserFriendlyMessage(e)
                     val vpnActive = SyncNetworkChecker(ctx).isVpnActive()
                     val vpnSuffix = if (vpnActive && !friendly.contains("VPN", ignoreCase = true)) {
                         "\nВозможно, мешает активный VPN."
@@ -586,46 +554,6 @@ class YandexSyncFragment : Fragment() {
             btnConnect.visibility = View.VISIBLE
             btnDisconnect.visibility = View.GONE
             layoutStorage.visibility = View.GONE
-        }
-    }
-
-    private fun updateKaraDavCardUi(ctx: android.content.Context, configured: Boolean) {
-        val config = KaraDavManager.getConfig(ctx)
-        if (configured) {
-            karaDavStatusValue.text = getString(R.string.sync_status_connected)
-            karaDavStatusValue.setTextColor(Color.parseColor("#E5C07B"))
-            layoutKaraDavInfo.visibility = View.VISIBLE
-            txtKaraDavUrl.text = getString(R.string.sync_karadav_server_prefix, config.serverUrl)
-            txtKaraDavAuth.text = if (config.username.isNotBlank()) {
-                getString(R.string.sync_karadav_auth_user, config.username)
-            } else {
-                getString(R.string.sync_karadav_auth_anonymous)
-            }
-            btnKaraDavConfigure.text = getString(R.string.sync_karadav_btn_edit)
-            btnKaraDavTest.visibility = View.VISIBLE
-            btnKaraDavDisconnect.visibility = View.VISIBLE
-        } else {
-            karaDavStatusValue.text = getString(R.string.sync_status_not_configured)
-            karaDavStatusValue.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
-            layoutKaraDavInfo.visibility = View.GONE
-            btnKaraDavConfigure.text = getString(R.string.sync_karadav_btn_configure)
-            btnKaraDavTest.visibility = View.GONE
-            btnKaraDavDisconnect.visibility = View.GONE
-        }
-    }
-
-    private fun refreshLastSyncTime() {
-        if (!isAdded) return
-        val ctx = context ?: return
-        val lastSync = when (selectedProvider) {
-            SyncProvider.KARADAV -> KaraDavManager.getLastSyncTimestamp(ctx)
-            SyncProvider.YANDEX_DISK -> YandexDiskManager.getLastSyncTimestamp(ctx)
-        }
-        if (lastSync > 0L) {
-            val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault())
-            txtLastSync.text = getString(R.string.sync_last_time_format, sdf.format(Date(lastSync)))
-        } else {
-            txtLastSync.text = getString(R.string.sync_last_time_never)
         }
     }
 
@@ -664,231 +592,34 @@ class YandexSyncFragment : Fragment() {
     }
 
     private fun startForegroundSync(providerMode: String) {
-        val ctx = context ?: return
-        val appCtx = ctx.applicationContext
-        progressPullJob?.cancel()
-        progressPullJob = null
-
-        if (YandexSyncState.state.value.isRunning) {
-            CustomToast.show(ctx, "Синхронизация уже выполняется!")
-            return
-        }
-
-        if (SyncSettingsManager.isSyncing(appCtx)) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                val isActuallyActive = withContext(Dispatchers.IO) {
-                    try {
-                        isAnySyncWorkerActive(androidx.work.WorkManager.getInstance(appCtx))
-                    } catch (_: Exception) {
-                        false
-                    }
-                }
-                if (!isAdded) return@launch
-                if (isActuallyActive) {
-                    CustomToast.show(appCtx, "Синхронизация уже выполняется!")
-                    return@launch
-                }
-                SyncSettingsManager.setSyncing(appCtx, false)
-                SyncCancellationManager.reset()
-                launchForegroundSyncWorker(appCtx, providerMode)
+        SyncWorkerCoordinator.startForegroundSync(
+            fragment = this,
+            providerMode = providerMode,
+            cancelProgressPull = {
+                progressPullJob?.cancel()
+                progressPullJob = null
             }
-            return
-        }
-
-        launchForegroundSyncWorker(appCtx, providerMode)
-    }
-
-    private fun launchForegroundSyncWorker(ctx: android.content.Context, providerMode: String) {
-        try {
-            if (YandexSyncState.state.value.isRunning) {
-                CustomToast.show(ctx, "Синхронизация уже выполняется!")
-                return
-            }
-
-            val networkChecker = SyncNetworkChecker(ctx)
-            when (providerMode) {
-                SyncWorker.PROVIDER_YANDEX -> {
-                    if (!YandexDiskManager.isAuthorized(ctx)) {
-                        CustomToast.show(ctx, "Ошибка: Авторизуйтесь на Яндекс Диске")
-                        return
-                    }
-                    if (!networkChecker.isConnected()) {
-                        CustomToast.show(ctx, "Отсутствует подключение к интернету")
-                        return
-                    }
-                }
-                SyncWorker.PROVIDER_KARADAV -> {
-                    if (!KaraDavManager.isConfigured(ctx)) {
-                        CustomToast.show(ctx, "Настройте подключение к KaraDAV")
-                        return
-                    }
-                    if (!networkChecker.isLocalOrInternetConnected()) {
-                        CustomToast.show(ctx, "Нет подключения к домашней сети (Wi-Fi / LAN)")
-                        return
-                    }
-                }
-                SyncWorker.PROVIDER_ALL -> {
-                    val configured = SyncBackendFactory.getConfiguredBackends(ctx)
-                    if (configured.isEmpty()) {
-                        CustomToast.show(ctx, "Подключите хотя бы один источник синхронизации")
-                        return
-                    }
-                    if (configured.none { it.hasNetworkConnection(ctx) }) {
-                        CustomToast.show(ctx, "Отсутствует подключение к сети")
-                        return
-                    }
-                }
-            }
-
-            val titleLabel = when (providerMode) {
-                SyncWorker.PROVIDER_KARADAV -> "KaraDAV"
-                SyncWorker.PROVIDER_ALL -> "Все облака"
-                else -> "Яндекс Диск"
-            }
-
-            SyncCancellationManager.reset()
-            YandexSyncState.update {
-                it.copy(
-                    isRunning = true,
-                    stage = YandexSyncState.Stage.PREPARING,
-                    statusText = "Запуск синхронизации ($titleLabel)...",
-                    finished = false,
-                    error = null,
-                    providerTitle = titleLabel
-                )
-            }
-
-            val inputData = androidx.work.workDataOf(SyncWorker.KEY_SYNC_PROVIDER to providerMode)
-            val workRequest = androidx.work.OneTimeWorkRequestBuilder<SyncWorker>()
-                .setInputData(inputData)
-                .addTag("YandexSyncWork")
-                .build()
-
-            androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork(
-                "YandexSyncUniqueWork",
-                androidx.work.ExistingWorkPolicy.REPLACE,
-                workRequest
-            )
-            CustomToast.show(ctx, "Синхронизация ($titleLabel) запущена")
-        } catch (e: Throwable) {
-            Log.e("SYNC_UI", "Error starting sync", e)
-            CustomToast.show(ctx, "Ошибка при запуске синхронизации")
-            YandexSyncState.update {
-                it.copy(
-                    isRunning = false,
-                    stage = YandexSyncState.Stage.ERROR,
-                    statusText = e.localizedMessage ?: "Ошибка при запуске",
-                    finished = true,
-                    error = e.localizedMessage
-                )
-            }
-        }
+        )
     }
 
     private fun cancelForegroundSync() {
-        val ctx = requireContext().applicationContext
-        progressPullJob?.cancel()
-        progressPullJob = null
-        SyncCancellationManager.setCancelled(true)
-        YandexSyncState.duplicateResolution?.complete(emptyList())
-        YandexSyncState.update {
-            if (it.isRunning) {
-                it.copy(statusText = "Отмена синхронизации...")
-            } else {
-                it
+        SyncWorkerCoordinator.cancelForegroundSync(
+            fragment = this,
+            cancelProgressPull = {
+                progressPullJob?.cancel()
+                progressPullJob = null
             }
-        }
-
-        val wm = androidx.work.WorkManager.getInstance(ctx)
-        wm.cancelUniqueWork("YandexSyncUniqueWork")
-        wm.cancelUniqueWork("YandexAutoSyncImmediateWork")
-        wm.cancelUniqueWork("KaraDavAutoSyncImmediateWork")
-        wm.cancelAllWorkByTag("YandexSyncWork")
-        // Re-ensure future scheduled auto-sync jobs remain armed
-        if (SettingsManager.isAnyAutoSyncEnabled(ctx)) {
-            com.nightread.app.service.AutoSyncScheduler.scheduleAutoSync(ctx, forceReplace = false)
-        }
-        CustomToast.show(ctx, "Запрос на отмену отправлен")
-
-        // Detached supervised IO scope so cleanup completes even if user navigates away immediately
-        com.nightread.app.util.AppScopes.io.launch {
-            var active = true
-            repeat(12) {
-                kotlinx.coroutines.delay(250)
-                active = try {
-                    isAnySyncWorkerActive(wm)
-                } catch (e: Exception) {
-                    android.util.Log.w("YandexSyncFragment", "Failed checking active sync workers during cancel", e)
-                    false
-                }
-                if (!active) return@repeat
-            }
-            if (!active && (YandexSyncState.state.value.isRunning || SyncSettingsManager.isSyncing(ctx))) {
-                SyncSettingsManager.setSyncing(ctx, false)
-                SyncCancellationManager.reset()
-                YandexSyncState.update {
-                    it.copy(
-                        isRunning = false,
-                        stage = YandexSyncState.Stage.IDLE,
-                        statusText = "Синхронизация отменена",
-                        finished = true,
-                        success = false,
-                        error = "Синхронизация отменена"
-                    )
-                }
-            }
-        }
+        )
     }
 
-    private fun updateAutoSyncStatusUi(event: com.nightread.app.data.AutoSyncStatusEvent) {
+    private fun updateAutoSyncStatusUi(event: AutoSyncStatusEvent) {
         if (!isAdded || !::txtAutoSyncStatus.isInitialized || !::viewAutoSyncDot.isInitialized) return
-        val dotColor: Int
-        val label: String
-        when (event.status) {
-            com.nightread.app.data.AutoSyncStatus.SYNCING -> {
-                dotColor = GlassDialogHelper.GOLD
-                label = getString(R.string.sync_auto_status_syncing)
-            }
-            com.nightread.app.data.AutoSyncStatus.PENDING -> {
-                dotColor = GlassDialogHelper.GOLD
-                label = getString(R.string.sync_auto_status_pending)
-            }
-            com.nightread.app.data.AutoSyncStatus.SUCCESS -> {
-                dotColor = GlassDialogHelper.SUCCESS
-                val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                val timeStr = if (event.timestampMs > 0L) fmt.format(java.util.Date(event.timestampMs)) else "--:--"
-                label = getString(R.string.sync_auto_status_success, timeStr)
-            }
-            com.nightread.app.data.AutoSyncStatus.DEFERRED -> {
-                dotColor = GlassDialogHelper.WARNING
-                label = getString(R.string.sync_auto_status_deferred)
-            }
-            com.nightread.app.data.AutoSyncStatus.DISABLED -> {
-                dotColor = Color.parseColor("#667085")
-                label = getString(R.string.sync_auto_status_disabled)
-            }
-            com.nightread.app.data.AutoSyncStatus.IDLE -> {
-                dotColor = Color.parseColor("#667085")
-                label = getString(R.string.sync_auto_status_idle)
-            }
-        }
-        val outboxCount = context?.let { com.nightread.app.data.SyncOutboxManager.getPendingCount(it) } ?: 0
-        val hasQueueBadge = outboxCount > 0 &&
-            event.status != com.nightread.app.data.AutoSyncStatus.SYNCING &&
-            event.status != com.nightread.app.data.AutoSyncStatus.DISABLED
-        val displayLabel = if (hasQueueBadge) {
-            "$label · ${getString(R.string.sync_auto_status_outbox, outboxCount)} ›"
-        } else {
-            label
-        }
-        viewAutoSyncDot.background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(dotColor)
-        }
-        txtAutoSyncStatus.text = displayLabel
-        txtAutoSyncStatus.setTextColor(
-            if (hasQueueBadge) GlassDialogHelper.GOLD
-            else androidx.core.content.ContextCompat.getColor(requireContext(), R.color.text_secondary)
+        val ctx = context ?: return
+        SyncProgressAndStatusBinder.renderAutoSyncStatus(
+            ctx = ctx,
+            event = event,
+            viewAutoSyncDot = viewAutoSyncDot,
+            txtAutoSyncStatus = txtAutoSyncStatus
         )
     }
 
@@ -901,6 +632,15 @@ class YandexSyncFragment : Fragment() {
         )
     }
 
+    private fun setControlsEnabled(enabled: Boolean) {
+        btnSelectFolder.isEnabled = enabled
+        btnSelectLocalFolder.isEnabled = enabled
+        btnProviderYandex.isEnabled = enabled
+        btnProviderKaraDav.isEnabled = enabled
+        switchProgressAndNotesOnly.isEnabled = enabled
+        switchAutoProgressPush.isEnabled = enabled
+    }
+
     private fun observeSyncState() {
         viewLifecycleOwner.lifecycleScope.launch {
             SyncSettingsManager.autoSyncStatusFlow.collectLatest { event ->
@@ -909,7 +649,7 @@ class YandexSyncFragment : Fragment() {
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
-            com.nightread.app.data.SyncOutboxManager.pendingCountFlow.collectLatest {
+            SyncOutboxManager.pendingCountFlow.collectLatest {
                 if (!isAdded) return@collectLatest
                 updateAutoSyncStatusUi(SyncSettingsManager.autoSyncStatusFlow.value)
             }
@@ -917,7 +657,7 @@ class YandexSyncFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             PositionHistoryManager.pendingConflictsCountFlow.collectLatest { count ->
                 if (!isAdded) return@collectLatest
-                updatePendingConflictsCardUi(count)
+                pendingConflictsCardHelper.updateCount(count)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -943,70 +683,22 @@ class YandexSyncFragment : Fragment() {
                     btnSyncNow.visibility = View.GONE
                     btnSyncNow.isEnabled = false
                     btnSyncBoth.visibility = View.GONE
-                    btnSelectFolder.isEnabled = false
-                    btnSelectLocalFolder.isEnabled = false
-                    btnProviderYandex.isEnabled = false
-                    btnProviderKaraDav.isEnabled = false
-                    switchProgressAndNotesOnly.isEnabled = false
-                    switchAutoProgressPush.isEnabled = false
+                    setControlsEnabled(false)
 
-                    txtSyncStatus.text = state.statusText
-
-                    if (state.stage == YandexSyncState.Stage.PREPARING || (state.stage == YandexSyncState.Stage.SCANNING && state.total == 0)) {
-                        progressSync.isIndeterminate = true
-                        txtSyncProgressCount.text = ""
-                    } else {
-                        progressSync.isIndeterminate = false
-                        progressSync.max = state.total
-                        progressSync.progress = state.completed
-                        txtSyncProgressCount.text = "${state.completed} / ${state.total} (${state.percent}%)"
-                    }
-
-                    if (state.currentFileName != null) {
-                        layoutIndividualProgress.visibility = View.VISIBLE
-                        txtCurrentFileName.text = "Файл: ${state.currentFileName}"
-
-                        val filePercent = if (state.currentFileTotalBytes > 0) {
-                            ((state.currentFileBytesTransferred * 100) / state.currentFileTotalBytes).toInt()
-                        } else {
-                            0
-                        }
-                        progressIndividual.max = 100
-                        progressIndividual.progress = filePercent
-
-                        val transferredStr = Formatter.formatFileSize(ctx, state.currentFileBytesTransferred)
-                        val totalStr = Formatter.formatFileSize(ctx, state.currentFileTotalBytes)
-                        txtIndividualProgressCount.text = "$transferredStr из $totalStr ($filePercent%)"
-                    } else {
-                        layoutIndividualProgress.visibility = View.GONE
-                    }
-
-                    if (state.remainingTimeSeconds >= 0L) {
-                        val timeStr = if (state.remainingTimeSeconds < 60L) {
-                            "Меньше минуты"
-                        } else {
-                            val mins = state.remainingTimeSeconds / 60
-                            val secs = state.remainingTimeSeconds % 60
-                            if (secs > 0) "${mins} мин ${secs} сек" else "${mins} мин"
-                        }
-                        txtRemainingTime.text = "Оставшееся время: $timeStr"
-                        txtRemainingTime.visibility = View.VISIBLE
-                    } else {
-                        txtRemainingTime.text = if (state.stage == YandexSyncState.Stage.PROGRESS_SYNC) {
-                            "Обмен прогрессом и заметками..."
-                        } else {
-                            "Оставшееся время: Расчёт..."
-                        }
-                        txtRemainingTime.visibility = View.VISIBLE
-                    }
-
-                    txtSyncStatsDetail.text = if (SyncSettingsManager.isSyncProgressAndNotesOnly(ctx)) {
-                        "Режим: прогресс чтения и заметки"
-                    } else {
-                        "Скачано: ${state.downloadedCount} книг | Загружено: ${state.uploadedCount} книг"
-                    }
-                    txtSyncStatsDetail.visibility = View.VISIBLE
-                    btnCancelSync.visibility = View.VISIBLE
+                    SyncProgressAndStatusBinder.renderRunningProgress(
+                        ctx = ctx,
+                        state = state,
+                        txtSyncStatus = txtSyncStatus,
+                        progressSync = progressSync,
+                        txtSyncProgressCount = txtSyncProgressCount,
+                        layoutIndividualProgress = layoutIndividualProgress,
+                        txtCurrentFileName = txtCurrentFileName,
+                        progressIndividual = progressIndividual,
+                        txtIndividualProgressCount = txtIndividualProgressCount,
+                        txtRemainingTime = txtRemainingTime,
+                        txtSyncStatsDetail = txtSyncStatsDetail,
+                        btnCancelSync = btnCancelSync
+                    )
                 } else {
                     if (state.finished) {
                         if (state.success) {
@@ -1024,14 +716,9 @@ class YandexSyncFragment : Fragment() {
                     btnSyncNow.isEnabled = true
                     btnSyncNow.alpha = 1.0f
                     btnSyncNow.setOnClickListener {
-                        startSyncWithPermissionsCheck(syncWorkerModeFor(selectedProvider))
+                        startSyncWithPermissionsCheck(SyncWorkerCoordinator.syncWorkerModeFor(selectedProvider))
                     }
-                    btnSelectFolder.isEnabled = true
-                    btnSelectLocalFolder.isEnabled = true
-                    btnProviderYandex.isEnabled = true
-                    btnProviderKaraDav.isEnabled = true
-                    switchProgressAndNotesOnly.isEnabled = true
-                    switchAutoProgressPush.isEnabled = true
+                    setControlsEnabled(true)
                     layoutSyncProgress.visibility = View.GONE
                     updateUi()
                 }
@@ -1039,94 +726,14 @@ class YandexSyncFragment : Fragment() {
         }
     }
 
-    private fun setupPendingConflictsCard(ctx: android.content.Context, anchorBelow: TextView) {
-        val parent = anchorBelow.parent as? LinearLayout ?: return
-        val index = parent.indexOfChild(anchorBelow)
-        if (index < 0) return
-        val density = ctx.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = 14f * density
-                setColor(Color.parseColor("#2A221C12"))
-                setStroke(dp(1), Color.parseColor("#88E5C07B"))
-            }
-
-            val titleTv = TextView(ctx).apply {
-                text = "Конфликты прогресса: 0"
-                textSize = 14f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(GlassDialogHelper.GOLD)
-            }
-            txtPendingConflictsTitle = titleTv
-            addView(titleTv)
-
-            val descTv = TextView(ctx).apply {
-                text = "Есть расхождения позиций между устройствами или облаками"
-                textSize = 12f
-                setTextColor(GlassDialogHelper.TEXT_SECONDARY)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = dp(3)
-                }
-            }
-            addView(descTv)
-
-            val btnResolve = MaterialButton(ctx).apply {
-                text = "Выбрать позиции"
-                isAllCaps = false
-                textSize = 13f
-                setTextColor(Color.parseColor("#12141A"))
-                backgroundTintList = ColorStateList.valueOf(GlassDialogHelper.GOLD)
-                cornerRadius = dp(10)
-                setOnClickListener { openPendingConflictsResolver() }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    topMargin = dp(10)
-                }
-            }
-            addView(btnResolve)
-        }
-
-        val params = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(12)
-        }
-        parent.addView(card, index, params)
-        pendingConflictsCard = card
-        updatePendingConflictsCardUi(PositionHistoryManager.refreshPendingConflictsCount(ctx))
-    }
-
-    private fun updatePendingConflictsCardUi(count: Int) {
-        val card = pendingConflictsCard ?: return
-        if (count > 0) {
-            card.visibility = View.VISIBLE
-            txtPendingConflictsTitle?.text = "Конфликты прогресса: $count"
-        } else {
-            card.visibility = View.GONE
-        }
-    }
-
     private fun openPendingConflictsResolver() {
         SyncConflictsAndOutboxDialogs.openPendingConflictsResolver(
             fragment = this,
-            onPendingCountChanged = { updatePendingConflictsCardUi(it) }
+            onPendingCountChanged = { pendingConflictsCardHelper.updateCount(it) }
         )
     }
 
-    private fun showDuplicatesResolutionDialog(groups: List<com.nightread.app.data.DuplicateGroup>) {
+    private fun showDuplicatesResolutionDialog(groups: List<DuplicateGroup>) {
         SyncConflictsAndOutboxDialogs.showDuplicatesResolutionDialog(
             fragment = this,
             getDuplicatesDialog = { duplicatesDialog },
@@ -1148,10 +755,7 @@ class YandexSyncFragment : Fragment() {
         activeDialog = null
     }
 
-    private fun showSyncCompleteDialog(
-        ctx: android.content.Context,
-        state: YandexSyncState
-    ) {
+    private fun showSyncCompleteDialog(ctx: Context, state: YandexSyncState) {
         SyncFolderAndResultDialogs.showSyncCompleteDialog(
             fragment = this,
             getActiveDialog = { activeDialog },
@@ -1183,18 +787,6 @@ class YandexSyncFragment : Fragment() {
     private fun updateLocalFolderDisplay() {
         if (!isAdded) return
         val ctx = context ?: return
-        val displayName = SyncSettingsManager.getDownloadFolderDisplayName(ctx)
-        txtLocalDownloadFolder.text = displayName
-
-        if (SyncSettingsManager.getDownloadFolderUri(ctx) != null) {
-            if (!SyncSettingsManager.isFolderAccessible(ctx)) {
-                txtLocalDownloadFolder.setTextColor(0xFFFF4D4D.toInt())
-                CustomToast.show(ctx, "Выбранная папка недоступна. Выберите папку заново.")
-            } else {
-                txtLocalDownloadFolder.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
-            }
-        } else {
-            txtLocalDownloadFolder.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
-        }
+        SyncProgressAndStatusBinder.renderLocalFolderDisplay(ctx, txtLocalDownloadFolder)
     }
 }
