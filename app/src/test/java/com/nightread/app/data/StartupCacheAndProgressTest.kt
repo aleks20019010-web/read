@@ -1,5 +1,6 @@
 package com.nightread.app.data
 
+import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.os.Looper
@@ -18,10 +19,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class StartupCacheAndProgressTest {
 
     private lateinit var context: Context
