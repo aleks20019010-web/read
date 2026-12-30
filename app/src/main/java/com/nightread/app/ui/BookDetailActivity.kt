@@ -3,41 +3,40 @@ package com.nightread.app.ui
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.transition.TransitionManager
 import android.util.Log
-import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.Toolbar
-import androidx.core.content.FileProvider
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import coil.load
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
 import com.nightread.app.R
 import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.BookEntity
+import com.nightread.app.data.BookFileResolver
+import com.nightread.app.data.BookReadingStatus
+import com.nightread.app.data.LibraryFlagsSyncStore
 import com.nightread.app.data.NoteEntity
 import com.nightread.app.data.NoteExportHelper
 import com.nightread.app.data.NoteManager
-import com.nightread.app.data.SettingsManager
+import com.nightread.app.data.ThemeHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class BookDetailActivity : BaseActivity() {
 
@@ -97,14 +96,14 @@ class BookDetailActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_book_detail)
-        com.nightread.app.data.ThemeHelper.applyTheme(this)
+        ThemeHelper.applyTheme(this)
 
-        findViewById<com.nightread.app.ui.StarryNightView>(R.id.starryOverlay)?.transparentBackground = true
+        findViewById<StarryNightView>(R.id.starryOverlay)?.transparentBackground = true
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val toolbar = findViewById<Toolbar>(R.id.toolbar)
-        val appBarLayout = findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.appBarLayout)
+        val appBarLayout = findViewById<AppBarLayout>(R.id.appBarLayout)
         appBarLayout?.isLiftOnScroll = false
         appBarLayout?.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
         appBarLayout?.setBackgroundColor(Color.TRANSPARENT)
@@ -177,23 +176,24 @@ class BookDetailActivity : BaseActivity() {
         btnReadToolbar.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#E5C07B"))
         btnReadToolbar.setTextColor(Color.parseColor("#12141A"))
 
-        bookSha1 = intent.getStringExtra("BOOK_SHA1")
-        Log.d("BookDetailActivity", "onCreate: Opened BookDetailActivity with BOOK_SHA1 = $bookSha1")
+        val sha1 = intent.getStringExtra("BOOK_SHA1")
+        bookSha1 = sha1
+        Log.d("BookDetailActivity", "onCreate: Opened BookDetailActivity with BOOK_SHA1 = $sha1")
 
-        if (bookSha1.isNullOrEmpty()) {
+        if (sha1.isNullOrEmpty()) {
             Log.e("BookDetailActivity", "onCreate: BOOK_SHA1 is null or empty! Finishing activity.")
             finish()
             return
         }
 
-        ViewCompat.setTransitionName(ivCover, "cover_$bookSha1")
+        ViewCompat.setTransitionName(ivCover, "cover_$sha1")
         supportPostponeEnterTransition()
 
         tvReadMore.setOnClickListener {
             toggleAnnotation()
         }
 
-        setupNotesTab(bookSha1!!)
+        setupNotesTab(sha1)
         setupClickListeners()
     }
 
@@ -282,34 +282,20 @@ class BookDetailActivity : BaseActivity() {
             overridePendingTransition(R.anim.fade_in_custom, R.anim.fade_out_custom)
         }
 
-        ivFavorite.setOnClickListener {
-            toggleFavorite()
-        }
-
-        ivWantToRead.setOnClickListener {
-            toggleWantToRead()
-        }
-
-        ivShare.setOnClickListener {
-            shareBookFile()
-        }
-
-        ivEditBook.setOnClickListener {
-            showEditBookDialog()
-        }
-
-        ivDelete.setOnClickListener {
-            showDeleteConfirmation()
-        }
+        ivFavorite.setOnClickListener { toggleFavorite() }
+        ivWantToRead.setOnClickListener { toggleWantToRead() }
+        ivShare.setOnClickListener { shareBookFile() }
+        ivEditBook.setOnClickListener { showEditBookDialog() }
+        ivDelete.setOnClickListener { showDeleteConfirmation() }
 
         tvStatusUnread.setOnClickListener {
-            applyQuickReadingStatus(com.nightread.app.data.BookReadingStatus.ReadingCategory.UNREAD)
+            applyQuickReadingStatus(BookReadingStatus.ReadingCategory.UNREAD)
         }
         tvStatusReading.setOnClickListener {
-            applyQuickReadingStatus(com.nightread.app.data.BookReadingStatus.ReadingCategory.READING)
+            applyQuickReadingStatus(BookReadingStatus.ReadingCategory.READING)
         }
         tvStatusFinished.setOnClickListener {
-            applyQuickReadingStatus(com.nightread.app.data.BookReadingStatus.ReadingCategory.FINISHED)
+            applyQuickReadingStatus(BookReadingStatus.ReadingCategory.FINISHED)
         }
         tvQuickFavShelf.setOnClickListener { toggleFavorite() }
         tvQuickWantShelf.setOnClickListener { toggleWantToRead() }
@@ -319,53 +305,17 @@ class BookDetailActivity : BaseActivity() {
     private fun toggleFavorite() {
         val book = currentBook ?: return
         val updated = book.copy(isFavorite = !book.isFavorite)
-        animateFavoriteIcon()
+        BookDetailCoverAndPaletteHelper.animateFavoriteIcon(ivFavorite)
         lifecycleScope.launch {
             val db = AppDatabase.getDatabase(this@BookDetailActivity)
             withContext(Dispatchers.IO) {
                 db.bookDao().updateBook(updated)
-                com.nightread.app.data.LibraryFlagsSyncStore.recordFlagChange(this@BookDetailActivity, updated.sha1)
+                LibraryFlagsSyncStore.recordFlagChange(this@BookDetailActivity, updated.sha1)
             }
             currentBook = updated
             updateFavoriteIcon(updated.isFavorite)
             renderShelvesAndStatus(updated)
         }
-    }
-
-    private fun animateFavoriteIcon() {
-        val scaleXUp = android.animation.ObjectAnimator.ofFloat(ivFavorite, View.SCALE_X, 1.0f, 1.3f).setDuration(150)
-        val scaleYUp = android.animation.ObjectAnimator.ofFloat(ivFavorite, View.SCALE_Y, 1.0f, 1.3f).setDuration(150)
-        val scaleXDown = android.animation.ObjectAnimator.ofFloat(ivFavorite, View.SCALE_X, 1.3f, 1.0f).setDuration(150)
-        val scaleYDown = android.animation.ObjectAnimator.ofFloat(ivFavorite, View.SCALE_Y, 1.3f, 1.0f).setDuration(150)
-
-        val zoomUp = android.animation.AnimatorSet().apply {
-            playTogether(scaleXUp, scaleYUp)
-        }
-        val zoomDown = android.animation.AnimatorSet().apply {
-            playTogether(scaleXDown, scaleYDown)
-        }
-
-        val pulseSet = android.animation.AnimatorSet().apply {
-            playSequentially(zoomUp, zoomDown)
-        }
-        pulseSet.start()
-    }
-
-    private fun animateCoverIntro() {
-        if (hasAnimatedCover) return
-        hasAnimatedCover = true
-
-        ivCover.scaleX = 0.85f
-        ivCover.scaleY = 0.85f
-        ivCover.alpha = 0f
-
-        ivCover.animate()
-            .scaleX(1.0f)
-            .scaleY(1.0f)
-            .alpha(1.0f)
-            .setDuration(350)
-            .setInterpolator(android.view.animation.DecelerateInterpolator())
-            .start()
     }
 
     private fun toggleWantToRead() {
@@ -375,7 +325,7 @@ class BookDetailActivity : BaseActivity() {
             val db = AppDatabase.getDatabase(this@BookDetailActivity)
             withContext(Dispatchers.IO) {
                 db.bookDao().updateBook(updated)
-                com.nightread.app.data.LibraryFlagsSyncStore.recordFlagChange(this@BookDetailActivity, updated.sha1)
+                LibraryFlagsSyncStore.recordFlagChange(this@BookDetailActivity, updated.sha1)
             }
             currentBook = updated
             updateWantToReadIcon(updated.isWantToRead)
@@ -405,53 +355,7 @@ class BookDetailActivity : BaseActivity() {
 
     private fun shareBookFile() {
         val book = currentBook ?: return
-        lifecycleScope.launch(Dispatchers.IO) {
-            val db = AppDatabase.getDatabase(this@BookDetailActivity)
-            val file = com.nightread.app.data.BookFileResolver.resolveBookFile(this@BookDetailActivity, book, db)
-            if (file == null || !file.exists()) {
-                withContext(Dispatchers.Main) {
-                    CustomToast.show(this@BookDetailActivity, "Файл книги не найден на устройстве")
-                }
-                return@launch
-            }
-
-            withContext(Dispatchers.Main) {
-                try {
-                    val mimeType = when {
-                        file.name.endsWith(".fb2", ignoreCase = true) ||
-                            file.name.endsWith(".fb2.zip", ignoreCase = true) ||
-                            file.name.endsWith(".fb3", ignoreCase = true) ||
-                            file.name.endsWith(".fb3.zip", ignoreCase = true) -> "application/x-fictionbook+xml"
-                        file.name.endsWith(".epub", ignoreCase = true) -> "application/epub+zip"
-                        file.name.endsWith(".mobi", ignoreCase = true) ||
-                            file.name.endsWith(".azw", ignoreCase = true) ||
-                            file.name.endsWith(".azw3", ignoreCase = true) -> "application/x-mobipocket-ebook"
-                        file.name.endsWith(".html", ignoreCase = true) ||
-                            file.name.endsWith(".htm", ignoreCase = true) -> "text/html"
-                        else -> "*/*"
-                    }
-                    val uri: Uri = FileProvider.getUriForFile(
-                        this@BookDetailActivity,
-                        "$packageName.fileprovider",
-                        file
-                    )
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = mimeType
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, book.title)
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            "Книга: ${book.title}" + if (!book.author.isNullOrEmpty()) " (${book.author})" else ""
-                        )
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(intent, "Поделиться книгой"))
-                } catch (e: Exception) {
-                    Log.e("BookDetailActivity", "Sharing failed", e)
-                    CustomToast.show(this@BookDetailActivity, "Не удалось поделиться файлом")
-                }
-            }
-        }
+        BookDetailActionsAndMediaHelper.shareBookFile(this, book)
     }
 
     private fun showDeleteConfirmation() {
@@ -508,129 +412,40 @@ class BookDetailActivity : BaseActivity() {
                 setupAnnotation(book, db)
                 tvAnnotation.setOnClickListener { toggleAnnotation() }
 
-                val langCode = book.language ?: "ru"
-                val displayLanguage = when (langCode.lowercase(Locale.ROOT)) {
-                    "ru", "rus", "russian" -> "Русский"
-                    "en", "eng", "english" -> "Английский"
-                    "de", "deu", "ger", "german" -> "Немецкий"
-                    else -> langCode
-                }
-                tvLanguage.text = displayLanguage
-
-                tvProgress.text = formatProgressSummary(book)
-
-                val filePath = book.filePath
-                var formatName = "FB2"
-                var sizeBytes = book.fileSize
-                if (!filePath.isNullOrEmpty()) {
-                    val file = File(filePath)
-                    formatName = file.extension.uppercase(Locale.ROOT).ifEmpty { "FB2" }
-                    if (sizeBytes == 0L && file.exists()) {
-                        sizeBytes = file.length()
-                    }
-                }
-                val sizeKb = sizeBytes / 1024
-                val sizeText = if (sizeKb > 1024) {
-                    String.format(Locale.US, "%.1f МБ", sizeKb / 1024.0)
-                } else {
-                    "$sizeKb КБ"
-                }
-                tvFormatSize.text = "$formatName, $sizeText"
+                tvLanguage.text = BookDetailActionsAndMediaHelper.resolveDisplayLanguage(book.language)
+                tvProgress.text = BookDetailShelvesAndStatusHelper.formatProgressSummary(book)
+                tvFormatSize.text = BookDetailActionsAndMediaHelper.resolveFormatAndSize(book)
                 tvSha1.text = "SHA-1: ${book.sha1}"
 
                 updateFavoriteIcon(book.isFavorite)
                 updateWantToReadIcon(book.isWantToRead)
                 renderShelvesAndStatus(book)
 
-                val pct = com.nightread.app.data.BookReadingStatus.displayProgressPercent(book)
-                btnReadToolbar.text = when {
-                    com.nightread.app.data.BookReadingStatus.isFinished(book) -> "Читать заново"
-                    com.nightread.app.data.BookReadingStatus.hasStartedReading(book) && pct > 0 ->
-                        "Продолжить · $pct%"
-                    else -> "Читать"
-                }
+                btnReadToolbar.text = BookDetailActionsAndMediaHelper.resolveReadButtonText(book)
 
-                val existingCoverFile = if (!book.coverPath.isNullOrEmpty()) File(book.coverPath) else null
-                if (existingCoverFile != null && existingCoverFile.exists()) {
-                    ivCover.load(existingCoverFile) {
-                        listener(
-                            onSuccess = { _, result ->
-                                val bitmapDrawable = result.drawable as? android.graphics.drawable.BitmapDrawable
-                                val bitmap = bitmapDrawable?.bitmap
-                                if (bitmap != null) {
-                                    androidx.palette.graphics.Palette.from(bitmap).generate { palette ->
-                                        if (palette != null) {
-                                            applyPaletteColors(palette)
-                                        }
-                                    }
-                                }
-                                supportStartPostponedEnterTransition()
-                            },
-                            onError = { _, _ ->
-                                supportStartPostponedEnterTransition()
-                            }
-                        )
-                    }
-                    tvCoverLetter.visibility = View.GONE
-                } else if (!book.filePath.isNullOrEmpty() &&
-                    com.nightread.app.data.BookFormatHelper.isWebViewBook(book.filePath) &&
-                    !com.nightread.app.data.BookMetadataSyncStore.isCoverExplicitlyCleared(this@BookDetailActivity, book.sha1)
-                ) {
-                    ivCover.setImageDrawable(null)
-                    tvCoverLetter.visibility = View.VISIBLE
-                    tvCoverLetter.text = if (book.title.isNotEmpty()) book.title.take(1).uppercase(Locale.ROOT) else "?"
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val bookFile = com.nightread.app.data.BookFileResolver.resolveBookFile(this@BookDetailActivity, book, db)
-                        if (bookFile != null && bookFile.exists()) {
-                            val resolvedPath = bookFile.absolutePath
-                            val extractedCover = if (resolvedPath.endsWith(".epub", ignoreCase = true)) {
-                                val metadata = com.nightread.app.data.EpubIdentifierHelper.getEpubMetadata(bookFile)
-                                com.nightread.app.data.EpubIdentifierHelper.extractAndSaveEpubCover(bookFile, metadata?.coverPath, book.sha1, this@BookDetailActivity)
-                            } else if (
-                                resolvedPath.endsWith(".html", ignoreCase = true) ||
-                                resolvedPath.endsWith(".htm", ignoreCase = true) ||
-                                resolvedPath.endsWith(".md", ignoreCase = true) ||
-                                resolvedPath.endsWith(".docx", ignoreCase = true) ||
-                                resolvedPath.endsWith(".doc", ignoreCase = true)
-                            ) {
-                                null
-                            } else {
-                                val parsed = com.nightread.app.service.MobiParser.parse(bookFile, book.title)
-                                if (parsed.coverBytes != null && parsed.coverBytes.isNotEmpty()) {
-                                    try {
-                                        val coversDir = File(filesDir, "covers")
-                                        if (!coversDir.exists()) coversDir.mkdirs()
-                                        val coverFile = File(coversDir, "${book.sha1}.jpg")
-                                        coverFile.writeBytes(parsed.coverBytes)
-                                        coverFile.absolutePath
-                                    } catch (_: Exception) {
-                                        null
-                                    }
-                                } else {
-                                    null
-                                }
-                            }
-                            if (!extractedCover.isNullOrEmpty() && File(extractedCover).exists()) {
-                                db.bookDao().updateBook(book.copy(coverPath = extractedCover))
-                                withContext(Dispatchers.Main) {
-                                    tvCoverLetter.visibility = View.GONE
-                                    ivCover.load(File(extractedCover))
-                                }
-                            }
-                        }
-                    }
-                    supportStartPostponedEnterTransition()
-                } else {
-                    ivCover.setImageDrawable(null)
-                    tvCoverLetter.visibility = View.VISIBLE
-                    tvCoverLetter.text = if (book.title.isNotEmpty()) book.title.take(1).uppercase(Locale.ROOT) else "?"
-                    supportStartPostponedEnterTransition()
-                }
+                BookDetailCoverAndPaletteHelper.loadAndBindCover(
+                    activity = this@BookDetailActivity,
+                    book = book,
+                    db = db,
+                    ivCover = ivCover,
+                    tvCoverLetter = tvCoverLetter,
+                    coordinatorLayout = findViewById<CoordinatorLayout>(R.id.coordinatorLayout),
+                    flCoverContainer = findViewById(R.id.flCoverContainer),
+                    btnReadToolbar = btnReadToolbar,
+                    onTransitionReady = { supportStartPostponedEnterTransition() }
+                )
 
-                renderFilesList(copies)
+                BookDetailActionsAndMediaHelper.renderFilesList(
+                    context = this@BookDetailActivity,
+                    container = llFilesContainer,
+                    copies = copies
+                )
 
                 ivCover.post {
-                    animateCoverIntro()
+                    if (!hasAnimatedCover) {
+                        hasAnimatedCover = true
+                        BookDetailCoverAndPaletteHelper.animateCoverIntro(ivCover)
+                    }
                 }
             } else {
                 supportStartPostponedEnterTransition()
@@ -648,7 +463,7 @@ class BookDetailActivity : BaseActivity() {
         } else if (!book.filePath.isNullOrEmpty()) {
             tvAnnotation.text = "Загрузка аннотации..."
             lifecycleScope.launch(Dispatchers.IO) {
-                val resolvedFile = com.nightread.app.data.BookFileResolver.resolveBookFile(this@BookDetailActivity, book, db)
+                val resolvedFile = BookFileResolver.resolveBookFile(this@BookDetailActivity, book, db)
                 val fileAnnotation = if (resolvedFile != null && resolvedFile.exists()) {
                     BookAnnotationExtractor.readAnnotationFromFile(resolvedFile.absolutePath)
                 } else {
@@ -687,9 +502,9 @@ class BookDetailActivity : BaseActivity() {
     }
 
     private fun toggleAnnotation() {
-        val parentLayout = findViewById<android.view.ViewGroup>(R.id.llAnnotationContainer) ?: tvAnnotation.parent as? android.view.ViewGroup
+        val parentLayout = findViewById<ViewGroup>(R.id.llAnnotationContainer) ?: tvAnnotation.parent as? ViewGroup
         if (parentLayout != null) {
-            android.transition.TransitionManager.beginDelayedTransition(parentLayout)
+            TransitionManager.beginDelayedTransition(parentLayout)
         }
         if (isAnnotationExpanded) {
             tvAnnotation.maxLines = 5
@@ -701,211 +516,35 @@ class BookDetailActivity : BaseActivity() {
         isAnnotationExpanded = !isAnnotationExpanded
     }
 
-    private fun renderFilesList(copies: List<BookEntity>) {
-        llFilesContainer.removeAllViews()
-        val textPrimaryColor = Color.parseColor("#F1F5F9")
-        val textSecondaryColor = Color.parseColor("#94A3B8")
-
-        val outValue = TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)
-
-        copies.forEachIndexed { index, copy ->
-            val copyLayout = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dpToPx(8), 0, dpToPx(8))
-                setBackgroundResource(outValue.resourceId)
-                isClickable = true
-                isFocusable = true
-            }
-
-            val tvFileIndex = TextView(this).apply {
-                text = "Файл №${index + 1}"
-                textSize = 14f
-                setTextColor(textPrimaryColor)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            }
-
-            val tvFilePath = TextView(this).apply {
-                text = copy.filePath ?: "Встроенный файл"
-                textSize = 12f
-                setTextColor(textSecondaryColor)
-                setPadding(0, dpToPx(2), 0, 0)
-            }
-
-            copyLayout.addView(tvFileIndex)
-            copyLayout.addView(tvFilePath)
-            llFilesContainer.addView(copyLayout)
-        }
-    }
-
     private fun dpToPx(dp: Int): Int = BookDetailDialogs.dpToPx(this, dp)
 
-    private fun applyPaletteColors(palette: androidx.palette.graphics.Palette) {
-        val defaultAccent = androidx.core.content.ContextCompat.getColor(this, R.color.accent)
-        val vibrantColor = palette.getVibrantColor(palette.getLightVibrantColor(palette.getDominantColor(defaultAccent)))
-        val darkMutedColor = palette.getDarkMutedColor(palette.getDarkVibrantColor(0xFF140C26.toInt()))
-
-        val coordinatorLayout = findViewById<androidx.coordinatorlayout.widget.CoordinatorLayout>(R.id.coordinatorLayout)
-        if (coordinatorLayout != null) {
-            val bgGradient = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    adjustAlpha(vibrantColor, 0.28f),
-                    adjustAlpha(darkMutedColor, 0.12f),
-                    0x00000000
-                )
-            )
-            coordinatorLayout.background = bgGradient
-        }
-
-        val flCoverContainer = findViewById<View>(R.id.flCoverContainer)
-        if (flCoverContainer != null) {
-            val coverGlow = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setStroke(0, 0)
-                colors = intArrayOf(
-                    adjustAlpha(vibrantColor, 0.36f),
-                    0x00000000
-                )
-                gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 175f, resources.displayMetrics)
-            }
-            flCoverContainer.background = coverGlow
-        }
-
-        btnReadToolbar.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#E5C07B"))
-        btnReadToolbar.setTextColor(Color.parseColor("#12141A"))
-    }
-
-    private fun formatProgressSummary(book: BookEntity): String {
-        val percent = com.nightread.app.data.BookReadingStatus.displayProgressPercent(book)
-        val isFinished = com.nightread.app.data.BookReadingStatus.isFinished(book)
-        val isStarted = com.nightread.app.data.BookReadingStatus.hasStartedReading(book)
-        val formattedDate = if (book.lastReadTime > 0L) {
-            val sdf = SimpleDateFormat("d MMMM yyyy г. HH:mm", Locale("ru"))
-            sdf.format(Date(book.lastReadTime))
-        } else {
-            null
-        }
-        return when {
-            isFinished -> if (formattedDate != null) "Прочитано (100%), $formattedDate" else "Прочитано (100%)"
-            isStarted && book.currentPageIndex > 0 -> if (formattedDate != null) {
-                "Стр. ${book.currentPageIndex + 1} ($percent%), $formattedDate"
-            } else {
-                "Стр. ${book.currentPageIndex + 1} ($percent%)"
-            }
-            isStarted -> if (formattedDate != null) "$percent%, $formattedDate" else "$percent%"
-            else -> "Не начата (0%)"
-        }
-    }
-
-    private fun stylePill(view: TextView, selected: Boolean, accentHex: String = "#E5C07B") {
-        BookDetailDialogs.stylePill(view, selected, accentHex)
-    }
-
     private fun renderShelvesAndStatus(book: BookEntity) {
-        val cat = com.nightread.app.data.BookReadingStatus.getCategory(book)
-        stylePill(tvStatusUnread, cat == com.nightread.app.data.BookReadingStatus.ReadingCategory.UNREAD)
-        stylePill(tvStatusReading, cat == com.nightread.app.data.BookReadingStatus.ReadingCategory.READING)
-        stylePill(tvStatusFinished, cat == com.nightread.app.data.BookReadingStatus.ReadingCategory.FINISHED)
-
-        tvQuickFavShelf.text = if (book.isFavorite) "★ ${getString(R.string.shelf_favorite)}" else "☆ ${getString(R.string.shelf_favorite)}"
-        stylePill(tvQuickFavShelf, book.isFavorite, "#E5C07B")
-
-        tvQuickWantShelf.text = getString(R.string.shelf_want_to_read)
-        stylePill(tvQuickWantShelf, book.isWantToRead, "#E5C07B")
-
-        tvAddShelfBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpToPx(12).toFloat()
-            setColor(Color.argb(32, 229, 192, 123))
-            setStroke(dpToPx(1), Color.parseColor("#66E5C07B"))
-        }
-
-        val shelves = com.nightread.app.data.BookShelvesHelper.parseShelves(book.tags)
-        llCustomShelvesContainer.removeAllViews()
-        if (shelves.isEmpty()) {
-            tvEmptyShelvesHint.visibility = View.VISIBLE
-        } else {
-            tvEmptyShelvesHint.visibility = View.GONE
-            renderWrappingShelfRows(llCustomShelvesContainer, shelves) { clickedShelf ->
-                removeShelfFromBook(clickedShelf)
-            }
-        }
-    }
-
-    private fun renderWrappingShelfRows(
-        container: LinearLayout,
-        shelves: List<String>,
-        onRemoveClick: (String) -> Unit
-    ) {
-        val availWidthPx = (resources.displayMetrics.widthPixels - dpToPx(68)).coerceAtLeast(dpToPx(180))
-        var currentRow: LinearLayout? = null
-        var currentRowWidth = 0
-
-        fun newRow(): LinearLayout {
-            return LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dpToPx(6)
-                }
-            }.also { container.addView(it) }
-        }
-
-        for (shelf in shelves) {
-            val chip = TextView(this).apply {
-                text = "$shelf  ×"
-                textSize = 12.5f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(Color.parseColor("#E5C07B"))
-                setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dpToPx(14).toFloat()
-                    setColor(Color.argb(30, 229, 192, 123))
-                    setStroke(dpToPx(1), Color.parseColor("#55E5C07B"))
-                }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { onRemoveClick(shelf) }
-            }
-            chip.measure(
-                View.MeasureSpec.makeMeasureSpec(availWidthPx, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val chipWidth = chip.measuredWidth + dpToPx(8)
-            if (currentRow == null || currentRowWidth + chipWidth > availWidthPx) {
-                currentRow = newRow()
-                currentRowWidth = 0
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginEnd = dpToPx(8)
-            }
-            currentRow.addView(chip, lp)
-            currentRowWidth += chipWidth
-        }
+        BookDetailShelvesAndStatusHelper.renderShelvesAndStatus(
+            context = this,
+            book = book,
+            tvStatusUnread = tvStatusUnread,
+            tvStatusReading = tvStatusReading,
+            tvStatusFinished = tvStatusFinished,
+            tvQuickFavShelf = tvQuickFavShelf,
+            tvQuickWantShelf = tvQuickWantShelf,
+            tvAddShelfBtn = tvAddShelfBtn,
+            llCustomShelvesContainer = llCustomShelvesContainer,
+            tvEmptyShelvesHint = tvEmptyShelvesHint,
+            onRemoveShelf = { clickedShelf -> removeShelfFromBook(clickedShelf) }
+        )
     }
 
     private fun removeShelfFromBook(shelfName: String) {
         val book = currentBook ?: return
-        val newTags = com.nightread.app.data.BookShelvesHelper.removeShelf(book.tags, shelfName)
-        val updated = book.copy(tags = newTags)
-        lifecycleScope.launch {
-            val db = AppDatabase.getDatabase(this@BookDetailActivity)
-            withContext(Dispatchers.IO) {
-                db.bookDao().updateBook(updated)
-                com.nightread.app.data.BookMetadataSyncStore.recordTagsChange(applicationContext, updated.sha1)
+        BookDetailShelvesAndStatusHelper.removeShelfFromBook(
+            activity = this,
+            book = book,
+            shelfName = shelfName,
+            onBookUpdated = { updated ->
+                currentBook = updated
+                renderShelvesAndStatus(updated)
             }
-            currentBook = updated
-            renderShelvesAndStatus(updated)
-            CustomToast.show(this@BookDetailActivity, "Убрано с полки «$shelfName»")
-        }
+        )
     }
 
     private fun showAddShelfDialog() {
@@ -921,103 +560,18 @@ class BookDetailActivity : BaseActivity() {
         )
     }
 
-    private fun applyQuickReadingStatus(target: com.nightread.app.data.BookReadingStatus.ReadingCategory) {
+    private fun applyQuickReadingStatus(target: BookReadingStatus.ReadingCategory) {
         val book = currentBook ?: return
-        val currentCat = com.nightread.app.data.BookReadingStatus.getCategory(book)
-        if (currentCat == target) return
-
-        fun persistStatusUpdate(updated: BookEntity, clearPrefs: Boolean, toastMsg: String) {
-            lifecycleScope.launch {
-                val db = AppDatabase.getDatabase(this@BookDetailActivity)
-                withContext(Dispatchers.IO) {
-                    db.bookDao().updateProgressAndPage(
-                        sha1 = updated.sha1,
-                        charOffset = updated.currentProgressChar,
-                        pageIndex = updated.currentPageIndex,
-                        totalChars = updated.totalCharacters,
-                        timestamp = updated.lastReadTime
-                    )
-                    val sp = getSharedPreferences(SettingsManager.PREFS_NAME, MODE_PRIVATE)
-                    if (clearPrefs) {
-                        sp.edit()
-                            .remove("book_page_${updated.sha1}")
-                            .remove(SettingsManager.bookCharOffsetKey(updated.sha1))
-                            .remove("book_last_timestamp_${updated.sha1}")
-                            .apply()
-                        runCatching {
-                            com.nightread.app.data.SafeProgressManager.getInstance(applicationContext)
-                                .clearProgress(updated.sha1)
-                        }
-                    } else {
-                        sp.edit()
-                            .putInt("book_page_${updated.sha1}", updated.currentPageIndex)
-                            .putInt(SettingsManager.bookCharOffsetKey(updated.sha1), updated.currentProgressChar)
-                            .putLong("book_last_timestamp_${updated.sha1}", updated.lastReadTime)
-                            .apply()
-                        runCatching {
-                            com.nightread.app.data.SafeProgressManager.getInstance(applicationContext)
-                                .saveProgressWithTimestamp(
-                                    bookId = updated.sha1,
-                                    pageIndex = updated.currentPageIndex,
-                                    totalPages = 0,
-                                    textOffset = updated.currentProgressChar,
-                                    timestamp = updated.lastReadTime
-                                )
-                        }
-                    }
-                }
+        BookDetailShelvesAndStatusHelper.applyQuickReadingStatus(
+            activity = this,
+            book = book,
+            target = target,
+            onStatusUpdated = { updated ->
                 currentBook = updated
-                tvProgress.text = formatProgressSummary(updated)
+                tvProgress.text = BookDetailShelvesAndStatusHelper.formatProgressSummary(updated)
                 renderShelvesAndStatus(updated)
-                CustomToast.show(this@BookDetailActivity, toastMsg)
             }
-        }
-
-        when (target) {
-            com.nightread.app.data.BookReadingStatus.ReadingCategory.UNREAD -> {
-                GlassDialogHelper.showDialog(
-                    context = this,
-                    title = getString(R.string.status_reset_title),
-                    message = getString(R.string.status_reset_message),
-                    iconRes = R.drawable.ic_action_delete,
-                    iconTint = GlassDialogHelper.WARNING,
-                    positiveText = getString(R.string.status_reset_confirm),
-                    positiveDestructive = true,
-                    onPositive = {
-                        val updated = book.copy(
-                            currentProgressChar = 0,
-                            currentPageIndex = 0,
-                            lastReadTime = 0L
-                        )
-                        persistStatusUpdate(updated, true, getString(R.string.status_set_unread_toast))
-                    },
-                    negativeText = getString(R.string.cancel)
-                )
-            }
-            com.nightread.app.data.BookReadingStatus.ReadingCategory.READING -> {
-                val safeTotal = maxOf(book.totalCharacters, 1000)
-                val newChar = if (currentCat == com.nightread.app.data.BookReadingStatus.ReadingCategory.FINISHED) {
-                    (safeTotal / 2).coerceAtLeast(1)
-                } else {
-                    maxOf(book.currentProgressChar, 1)
-                }
-                val updated = book.copy(
-                    totalCharacters = safeTotal,
-                    currentProgressChar = newChar,
-                    lastReadTime = System.currentTimeMillis()
-                )
-                persistStatusUpdate(updated, false, getString(R.string.status_set_reading_toast))
-            }
-            com.nightread.app.data.BookReadingStatus.ReadingCategory.FINISHED -> {
-                val safeTotal = maxOf(book.totalCharacters, 1000)
-                val updated = book.copy(
-                    totalCharacters = safeTotal,
-                    currentProgressChar = safeTotal,
-                    lastReadTime = System.currentTimeMillis()
-                )
-                persistStatusUpdate(updated, false, getString(R.string.status_set_finished_toast))
-            }
-        }
+        )
     }
 
     private fun showEditBookDialog() {
@@ -1029,13 +583,5 @@ class BookDetailActivity : BaseActivity() {
             launchCoverPicker = { pickCoverLauncher.launch("image/*") },
             onSaved = { loadBookData() }
         )
-    }
-
-    private fun adjustAlpha(color: Int, factor: Float): Int {
-        val alpha = Math.round(Color.alpha(color) * factor)
-        val red = Color.red(color)
-        val green = Color.green(color)
-        val blue = Color.blue(color)
-        return Color.argb(alpha, red, green, blue)
     }
 }
