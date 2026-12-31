@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -125,149 +126,174 @@ internal fun BoxScope.ReaderTopBar(
                     factory = { ctx -> LiquidWaveBackgroundView(ctx).apply { setAlpha(0.24f) } },
                     modifier = Modifier.matchParentSize()
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Назад",
-                            tint = accentGold,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ArrowBack,
+                                contentDescription = "Назад",
+                                tint = accentGold,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                text = bookTitle,
+                                color = panelTextColor,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = authorAndChapter,
+                                color = panelTextColor.copy(alpha = 0.65f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 6.dp)
-                    ) {
-                        Text(
-                            text = bookTitle,
-                            color = panelTextColor,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = authorAndChapter,
-                            color = panelTextColor.copy(alpha = 0.6f),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = panelTextColor.copy(alpha = 0.08f),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
                             onClick = onSearchClick,
                             modifier = Modifier
-                                .size(31.dp)
+                                .weight(1f)
+                                .height(40.dp)
                                 .testTag("btn_reader_search")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Поиск по книге",
                                 tint = panelTextColor.copy(alpha = 0.88f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onToggleBookmarkClick,
-                            modifier = Modifier.size(31.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 imageVector = if (isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                                 contentDescription = "Закладка",
                                 tint = if (isBookmarked) accentGold else panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onTocClick,
-                            modifier = Modifier.size(31.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.List,
                                 contentDescription = "Оглавление",
                                 tint = panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onBookmarksListClick,
-                            modifier = Modifier.size(31.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Bookmarks,
                                 contentDescription = "Закладки и заметки",
                                 tint = panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onTtsToggleClick,
                             modifier = Modifier
-                                .size(31.dp)
+                                .weight(1f)
+                                .height(40.dp)
                                 .testTag("btn_tts_read_aloud")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Headphones,
                                 contentDescription = "Озвучить книгу",
                                 tint = if (isTtsActive) accentGold else panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onDistractionFreeToggleClick,
                             modifier = Modifier
-                                .size(31.dp)
+                                .weight(1f)
+                                .height(40.dp)
                                 .testTag("btn_distraction_free")
                         ) {
                             Icon(
                                 imageVector = if (isDistractionFreeMode) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
                                 contentDescription = "Полноэкранный режим",
                                 tint = if (isDistractionFreeMode) accentGold else panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onCycleThemeClick,
-                            modifier = Modifier.size(31.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_theme),
                                 contentDescription = "Быстрое переключение темы",
                                 tint = accentGold,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
                         IconButton(
                             onClick = onSettingsClick,
-                            modifier = Modifier.size(31.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Settings,
                                 contentDescription = "Настройки",
                                 tint = panelTextColor.copy(alpha = 0.85f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -427,13 +453,13 @@ internal fun BoxScope.ReaderBottomBar(
                             Spacer(modifier = Modifier.width(6.dp))
                             IconButton(
                                 onClick = onDismissJumpBack,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "Скрыть",
                                     tint = panelTextColor.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -537,13 +563,13 @@ internal fun BoxScope.ReaderBottomBar(
                                         onJumpToOffset(chapters[targetIdx].startOffset, false)
                                     },
                                     enabled = canGoPrevChapter,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.ChevronLeft,
                                         contentDescription = "Предыдущая глава",
                                         tint = if (canGoPrevChapter) accentGold else panelTextColor.copy(alpha = 0.28f),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
@@ -564,8 +590,9 @@ internal fun BoxScope.ReaderBottomBar(
                                     }
                                 },
                                 onValueChangeFinished = {
-                                    val targetOffset = ((sliderPageValue / 100f) * totalChars).toInt().coerceIn(0, totalChars)
-                                    onJumpToOffset(targetOffset, sliderPageValue <= 0.1f && totalWebViewPages > 1)
+                                    val finalPercent = if (isDraggingSlider) sliderPageValue else currentPercent
+                                    val targetOffset = ((finalPercent / 100f) * totalChars).toInt().coerceIn(0, totalChars)
+                                    onJumpToOffset(targetOffset, finalPercent <= 0.1f && totalWebViewPages > 1)
                                     isDraggingSlider = false
                                     lastScrubChapterIdx = -1
                                 },
@@ -652,7 +679,11 @@ internal fun BoxScope.ReaderBottomBar(
                                     .height(24.dp)
                             )
                             if (chapters.size > 1) {
-                                val nextChapterTarget = chapters.firstOrNull { it.startOffset > savedTextOffset + 50 }
+                                val nextChapterTarget = if (currentChapterIdx >= 0) {
+                                    chapters.getOrNull(currentChapterIdx + 1)
+                                } else {
+                                    chapters.firstOrNull { it.startOffset > savedTextOffset }
+                                }
                                 val canGoNextChapter = nextChapterTarget != null
                                 IconButton(
                                     onClick = {
@@ -661,13 +692,13 @@ internal fun BoxScope.ReaderBottomBar(
                                         }
                                     },
                                     enabled = canGoNextChapter,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.ChevronRight,
                                         contentDescription = "Следующая глава",
                                         tint = if (canGoNextChapter) accentGold else panelTextColor.copy(alpha = 0.28f),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }

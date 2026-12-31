@@ -100,7 +100,7 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                 start = 16.dp,
                 end = 16.dp,
                 bottom = when {
-                    !isHideBars -> 114.dp
+                    !isHideBars -> 120.dp
                     isStatusBarEnabled -> 26.dp
                     else -> 14.dp
                 }
@@ -212,9 +212,10 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                     }
 
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val errorMessage = ttsState.errorMessage
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -228,153 +229,55 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                             )
                             Text(
                                 text = when {
-                                    ttsState.errorMessage != null -> ttsState.errorMessage ?: ""
+                                    errorMessage != null -> errorMessage
                                     ttsState.isInitializing -> "Подготовка озвучки..."
                                     ttsState.currentSnippet.isNotBlank() -> ttsState.currentSnippet
                                     else -> "Готово к чтению вслух"
                                 },
-                                color = if (ttsState.errorMessage != null) Color(0xFFFF8A80) else panelTextColor.copy(alpha = 0.92f),
+                                color = if (errorMessage != null) Color(0xFFFF8A80) else panelTextColor.copy(alpha = 0.92f),
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
 
-                            IconButton(
-                                onClick = { openQuickVoicePicker() },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RecordVoiceOver,
-                                    contentDescription = "Выбрать голос",
-                                    tint = if (ttsState.voiceName.isNotBlank()) accentGold else panelTextColor.copy(alpha = 0.68f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-
-                            if (isSleepTimerEnabled && sleepTimerRemaining > 0L) {
-                                val isFading = isTtsFadeOutEnabled && ttsState.sleepFadeVolume < 0.99f
-                                val fadePct = (ttsState.sleepFadeVolume * 100f).toInt().coerceIn(8, 100)
-                                Surface(
-                                    onClick = { openQuickSleepTimerPicker() },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = accentGold.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.6.dp, accentGold.copy(alpha = 0.45f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Timer,
-                                            contentDescription = "Таймер сна",
-                                            tint = accentGold,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = if (isFading) "$timerLabel · $fadePct%" else timerLabel,
-                                            color = accentGold,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = { openQuickSleepTimerPicker() },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Timer,
-                                        contentDescription = "Таймер сна",
-                                        tint = panelTextColor.copy(alpha = 0.62f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = if (remainingMins > 0) {
+                                    "${ttsState.currentSegmentIndex + 1}/$totalSegs · ~${remainingMins}м"
+                                } else {
+                                    "${ttsState.currentSegmentIndex + 1}/$totalSegs"
+                                },
+                                color = panelTextColor.copy(alpha = 0.62f),
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
 
                             IconButton(
                                 onClick = { ttsManager.stopAndClose() },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(34.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
                                     contentDescription = "Закрыть плеер",
-                                    tint = panelTextColor.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = panelTextColor.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color.White.copy(alpha = 0.10f),
-                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .combinedClickable(
-                                            onClick = { ttsManager.cycleSpeed() },
-                                            onLongClick = {
-                                                if (SettingsManager.isHapticFeedbackEnabled(context)) {
-                                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                                }
-                                                ttsManager.setSpeechRate(1.0f)
-                                                onShowGestureIndicator("Скорость: 1×", Icons.Filled.Headphones)
-                                            }
-                                        )
-                                ) {
-                                    Text(
-                                        text = speedLabel,
-                                        color = panelTextColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Surface(
-                                    onClick = {
-                                        val enabled = ttsManager.toggleStopAtChapterEnd()
-                                        onShowGestureIndicator(
-                                            if (enabled) "Стоп в конце главы: вкл." else "Стоп в конце главы: выкл.",
-                                            Icons.Filled.Timer
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (ttsState.stopAtChapterEnd) accentGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
-                                    border = BorderStroke(
-                                        0.6.dp,
-                                        if (ttsState.stopAtChapterEnd) accentGold.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = if (ttsState.stopAtChapterEnd) "До главы" else "Глава",
-                                        color = if (ttsState.stopAtChapterEnd) accentGold else panelTextColor.copy(alpha = 0.72f),
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
                                         .combinedClickable(
                                             onClick = { ttsManager.previousSentence() },
@@ -394,7 +297,7 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                                         imageVector = Icons.Filled.SkipPrevious,
                                         contentDescription = "Предыдущая фраза",
                                         tint = panelTextColor,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
 
@@ -402,21 +305,21 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                                     onClick = { ttsManager.togglePlayPause(savedTextOffset) },
                                     shape = CircleShape,
                                     color = accentGold,
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(44.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                         if (ttsState.isInitializing) {
                                             CircularProgressIndicator(
                                                 color = ReaderChromeTokens.DarkInkColor,
                                                 strokeWidth = 2.dp,
-                                                modifier = Modifier.size(18.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         } else {
                                             Icon(
                                                 imageVector = if (ttsState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                                 contentDescription = if (ttsState.isPlaying) "Пауза" else "Воспроизвести",
                                                 tint = ReaderChromeTokens.DarkInkColor,
-                                                modifier = Modifier.size(22.dp)
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     }
@@ -425,7 +328,7 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
                                         .combinedClickable(
                                             onClick = { ttsManager.nextSentence() },
@@ -445,23 +348,121 @@ internal fun BoxScope.ReaderTtsMiniPlayerBar(
                                         imageVector = Icons.Filled.SkipNext,
                                         contentDescription = "Следующая фраза",
                                         tint = panelTextColor,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White.copy(alpha = 0.10f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .combinedClickable(
+                                        onClick = { ttsManager.cycleSpeed() },
+                                        onLongClick = {
+                                            if (SettingsManager.isHapticFeedbackEnabled(context)) {
+                                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                            }
+                                            ttsManager.setSpeechRate(1.0f)
+                                            onShowGestureIndicator("Скорость: 1×", Icons.Filled.Headphones)
+                                        }
+                                    )
+                            ) {
+                                Text(
+                                    text = speedLabel,
+                                    color = panelTextColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    val enabled = ttsManager.toggleStopAtChapterEnd()
+                                    onShowGestureIndicator(
+                                        if (enabled) "Стоп в конце главы: вкл." else "Стоп в конце главы: выкл.",
+                                        Icons.Filled.Timer
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (ttsState.stopAtChapterEnd) accentGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(
+                                    0.6.dp,
+                                    if (ttsState.stopAtChapterEnd) accentGold.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
+                                )
+                            ) {
+                                Text(
+                                    text = if (ttsState.stopAtChapterEnd) "До главы" else "Глава",
+                                    color = if (ttsState.stopAtChapterEnd) accentGold else panelTextColor.copy(alpha = 0.72f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
                             }
 
                             Spacer(modifier = Modifier.weight(1f))
 
-                            Text(
-                                text = if (remainingMins > 0) {
-                                    "${ttsState.currentSegmentIndex + 1}/$totalSegs · ~${remainingMins}м"
-                                } else {
-                                    "${ttsState.currentSegmentIndex + 1}/$totalSegs"
-                                },
-                                color = panelTextColor.copy(alpha = 0.62f),
-                                fontSize = 10.5.sp,
-                                maxLines = 1
-                            )
+                            IconButton(
+                                onClick = { openQuickVoicePicker() },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RecordVoiceOver,
+                                    contentDescription = "Выбрать голос",
+                                    tint = if (ttsState.voiceName.isNotBlank()) accentGold else panelTextColor.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            if (isSleepTimerEnabled && sleepTimerRemaining > 0L) {
+                                val isFading = isTtsFadeOutEnabled && ttsState.sleepFadeVolume < 0.99f
+                                val fadePct = (ttsState.sleepFadeVolume * 100f).toInt().coerceIn(8, 100)
+                                Surface(
+                                    onClick = { openQuickSleepTimerPicker() },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accentGold.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.6.dp, accentGold.copy(alpha = 0.45f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Timer,
+                                            contentDescription = "Таймер сна",
+                                            tint = accentGold,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = if (isFading) "$timerLabel · $fadePct%" else timerLabel,
+                                            color = accentGold,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            } else {
+                                IconButton(
+                                    onClick = { openQuickSleepTimerPicker() },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Timer,
+                                        contentDescription = "Таймер сна",
+                                        tint = panelTextColor.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -494,7 +495,7 @@ internal fun BoxScope.ReaderAutoScrollBar(
                 start = 16.dp,
                 end = 16.dp,
                 bottom = when {
-                    !isHideBars -> 114.dp
+                    !isHideBars -> 120.dp
                     isStatusBarEnabled -> 26.dp
                     else -> 14.dp
                 }
@@ -544,14 +545,14 @@ internal fun BoxScope.ReaderAutoScrollBar(
                         onClick = onTogglePause,
                         shape = CircleShape,
                         color = accentGold,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(38.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = if (isAutoScrollPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                                 contentDescription = if (isAutoScrollPaused) "Продолжить автолистание" else "Пауза автолистания",
                                 tint = ReaderChromeTokens.DarkInkColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -571,13 +572,13 @@ internal fun BoxScope.ReaderAutoScrollBar(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.10f),
                         border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "−",
                                 color = panelTextColor,
-                                fontSize = 16.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -588,13 +589,13 @@ internal fun BoxScope.ReaderAutoScrollBar(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.10f),
                         border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = "+",
                                 color = panelTextColor,
-                                fontSize = 16.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -602,13 +603,13 @@ internal fun BoxScope.ReaderAutoScrollBar(
 
                     IconButton(
                         onClick = onClose,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Выключить автолистание",
-                            tint = panelTextColor.copy(alpha = 0.65f),
-                            modifier = Modifier.size(16.dp)
+                            tint = panelTextColor.copy(alpha = 0.7f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
