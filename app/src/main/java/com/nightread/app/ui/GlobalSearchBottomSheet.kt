@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -105,15 +106,17 @@ class GlobalSearchBottomSheet : DialogFragment() {
                         dismissAllowingStateLoss()
                     },
                     onOpenReaderAtOffset = { sha1, charOffset ->
-                        startActivity(
-                            Intent(requireContext(), BookReaderActivity::class.java).apply {
-                                putExtra("BOOK_SHA1", sha1)
-                                if (charOffset >= 0) {
-                                    putExtra("NAVIGATE_TO_OFFSET", charOffset)
+                        if (sha1.isNotBlank()) {
+                            startActivity(
+                                Intent(requireContext(), BookReaderActivity::class.java).apply {
+                                    putExtra("BOOK_SHA1", sha1)
+                                    if (charOffset >= 0) {
+                                        putExtra("NAVIGATE_TO_OFFSET", charOffset)
+                                    }
                                 }
-                            }
-                        )
-                        dismissAllowingStateLoss()
+                            )
+                            dismissAllowingStateLoss()
+                        }
                     }
                 )
             }
@@ -172,8 +175,9 @@ private fun GlobalSearchSheetContent(
     onOpenReaderAtOffset: (String, Int) -> Unit
 ) {
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
-    var query by remember { mutableStateOf(initialQuery) }
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var selectedFilter by remember { mutableStateOf(GlobalSearchFilter.ALL) }
     var isSearching by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf(GlobalSearchOutput(query = "")) }
@@ -240,7 +244,7 @@ private fun GlobalSearchSheetContent(
             )
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
@@ -287,7 +291,10 @@ private fun GlobalSearchSheetContent(
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { saveQueryAndRun(query) }),
+            keyboardActions = KeyboardActions(onSearch = {
+                saveQueryAndRun(query)
+                keyboardController?.hide()
+            }),
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = GoldAccent,
@@ -316,7 +323,11 @@ private fun GlobalSearchSheetContent(
                     GlobalSearchFilter.BOOKMARKS -> output.bookmarks.size
                 }
                 val isSelected = selectedFilter == filter
-                val label = if (query.isNotBlank() && count > 0) "${filter.label} · $count" else filter.label
+                val trimmedQuery = query.trim()
+                val countsFresh = !isSearching &&
+                    trimmedQuery.isNotEmpty() &&
+                    output.query.equals(trimmedQuery, ignoreCase = true)
+                val label = if (countsFresh && count > 0) "${filter.label} · $count" else filter.label
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -365,7 +376,7 @@ private fun GlobalSearchSheetContent(
                                 GlobalSearchEngine.clearRecentQueries(context)
                                 recentQueries = emptyList()
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -592,7 +603,8 @@ private fun NoteResultRow(hit: GlobalSearchResult.NoteHit, onClick: () -> Unit) 
                     color = TextSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             Spacer(modifier = Modifier.height(3.dp))
@@ -653,7 +665,8 @@ private fun BookmarkResultRow(hit: GlobalSearchResult.BookmarkHit, onClick: () -
                     color = TextSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             Spacer(modifier = Modifier.height(3.dp))
