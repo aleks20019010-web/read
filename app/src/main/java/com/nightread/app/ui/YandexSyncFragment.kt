@@ -124,6 +124,7 @@ class YandexSyncFragment : Fragment() {
     private var activeDialog: AlertDialog? = null
     private var progressPullJob: Job? = null
     private var yandexInfoJob: Job? = null
+    private var wasSyncRunning = false
     private val pendingConflictsCardHelper = SyncPendingConflictsCardHelper()
 
     private val authLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -154,6 +155,7 @@ class YandexSyncFragment : Fragment() {
     private val requestNotificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        if (!isAdded) return@registerForActivityResult
         if (!isGranted) {
             context?.let { ctx ->
                 CustomToast.show(ctx, "Разрешение отклонено. Синхронизация запустится без уведомлений.")
@@ -592,6 +594,7 @@ class YandexSyncFragment : Fragment() {
                 }
 
                 if (state.isRunning) {
+                    wasSyncRunning = true
                     cardSync.visibility = View.VISIBLE
                     layoutSyncProgress.visibility = View.VISIBLE
                     btnSyncNow.visibility = View.GONE
@@ -614,6 +617,15 @@ class YandexSyncFragment : Fragment() {
                         btnCancelSync = btnCancelSync
                     )
                 } else {
+                    val shouldRefreshUi = wasSyncRunning || state.finished
+                    wasSyncRunning = false
+
+                    btnSyncNow.visibility = View.VISIBLE
+                    btnSyncNow.isEnabled = true
+                    btnSyncNow.alpha = 1.0f
+                    setControlsEnabled(true)
+                    layoutSyncProgress.visibility = View.GONE
+
                     if (state.finished) {
                         if (state.success) {
                             SyncFolderAndResultDialogs.showSyncCompleteDialog(
@@ -633,15 +645,9 @@ class YandexSyncFragment : Fragment() {
                         YandexSyncState.reset()
                     }
 
-                    btnSyncNow.visibility = View.VISIBLE
-                    btnSyncNow.isEnabled = true
-                    btnSyncNow.alpha = 1.0f
-                    btnSyncNow.setOnClickListener {
-                        startSyncWithPermissionsCheck(SyncWorkerCoordinator.syncWorkerModeFor(selectedProvider))
+                    if (shouldRefreshUi) {
+                        updateUi()
                     }
-                    setControlsEnabled(true)
-                    layoutSyncProgress.visibility = View.GONE
-                    updateUi()
                 }
             }
         }

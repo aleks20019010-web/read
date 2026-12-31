@@ -68,7 +68,7 @@ internal object SyncYandexCardBinder {
                     txtStorage.text = fragment.getString(R.string.sync_storage_format, usedStr, totalStr)
 
                     val percent = if (info.totalSpace > 0) {
-                        ((info.usedSpace.toDouble() / info.totalSpace) * 100).toInt()
+                        ((info.usedSpace.toDouble() / info.totalSpace) * 100).toInt().coerceIn(0, 100)
                     } else {
                         0
                     }
