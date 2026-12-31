@@ -945,26 +945,34 @@ window.nextPage = function() {
     if (window.clearTextSelection) window.clearTextSelection();
     syncViewportMetrics();
     var totalPages = getTotalPages();
+    var prevPage = currentLogicalPage;
+    var turned = false;
     if (currentLogicalPage < totalPages - 1) {
         var target = findNearestNonBlankPage(currentLogicalPage + 1, 1, totalPages);
+        turned = target !== prevPage;
         applyPageScroll(target, false, 1);
     } else {
         applyPageScroll(currentLogicalPage, false, 1);
     }
     reportCurrentPosition(currentLogicalPage);
+    return turned;
 };
 
 window.prevPage = function() {
     if (window.clearTextSelection) window.clearTextSelection();
     syncViewportMetrics();
     var totalPages = getTotalPages();
+    var prevPage = currentLogicalPage;
+    var turned = false;
     if (currentLogicalPage > 0) {
         var target = findNearestNonBlankPage(currentLogicalPage - 1, -1, totalPages);
+        turned = target !== prevPage;
         applyPageScroll(target, false, -1);
     } else {
         applyPageScroll(0, false, -1);
     }
     reportCurrentPosition(currentLogicalPage);
+    return turned;
 };
 
 window.addEventListener('resize', function() {

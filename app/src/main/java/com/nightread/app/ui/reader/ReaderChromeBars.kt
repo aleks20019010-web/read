@@ -630,8 +630,8 @@ internal fun BoxScope.ReaderBottomBar(
                                             }
                                         }
                                         if (bookmarks.isNotEmpty()) {
-                                            val r = 2.6.dp.toPx()
-                                            val markerY = centerY - 5.dp.toPx()
+                                            val r = 2.4.dp.toPx()
+                                            val markerY = centerY - 3.4.dp.toPx()
                                             bookmarks.forEach { bm ->
                                                 val frac = (bm.charOffset.toFloat() / totalChars.toFloat()).coerceIn(0.01f, 0.99f)
                                                 val x = size.width * frac

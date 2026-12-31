@@ -236,10 +236,7 @@ object ReaderWebViewPaginator {
     private fun computeBoldWeightCss(fontFamily: String, rawWeight: Float, important: Boolean): String {
         val imp = if (important) " !important" else ""
         val w = rawWeight.toInt().coerceIn(100, 900)
-        val isVarSans = when (fontFamily.trim().lowercase()) {
-            "roboto", "roboto condensed", "sans-serif-condensed", "sansserif", "sans-serif", "default", "monospace", "jetbrains mono", "jetbrains_mono" -> true
-            else -> false
-        }
+        val isVarSans = ReaderFontCatalog.isVariableSans(fontFamily)
         if (isVarSans) {
             val boldW = if (w >= 700) (w + 100).coerceAtMost(900) else 700
             return "font-weight: $boldW$imp; font-variation-settings: \"wght\" $boldW$imp; -webkit-text-stroke: 0px transparent$imp;"
@@ -492,14 +489,16 @@ object ReaderWebViewPaginator {
                 processedLine = processedLine
                     .replace(CITE_OPEN_REGEX, "<blockquote data-offset=\"$lineStartOffset\">")
                     .replace(CITE_CLOSE_REGEX, "</blockquote>")
-                    .replace(ANY_MARKUP_TAG_REGEX, "")
-            } else if (mayHaveAngleOrBracket && processedLine.contains("[SUP]", ignoreCase = true)) {
-                processedLine = processedLine
                     .replace(SUP_OPEN_REGEX, "<sup>")
                     .replace(SUP_CLOSE_REGEX, "</sup>")
                     .replace(ANY_MARKUP_TAG_REGEX, "")
             } else {
                 if (mayHaveAngleOrBracket) {
+                    if (processedLine.contains("[SUP]", ignoreCase = true)) {
+                        processedLine = processedLine
+                            .replace(SUP_OPEN_REGEX, "<sup>")
+                            .replace(SUP_CLOSE_REGEX, "</sup>")
+                    }
                     processedLine = processedLine.replace(ANY_MARKUP_TAG_REGEX, "").trim()
                     if (processedLine.isEmpty()) continue
                 }
@@ -539,8 +538,8 @@ object ReaderWebViewPaginator {
     private fun isChapterHeaderLine(line: String): Boolean {
         if (line.length > 160 && !line.contains('<')) return false
         var trimmed = if (line.contains('<')) line.replace(HTML_TAG_STRIP_REGEX, "") else line
-        if (trimmed.contains('[')) {
-            trimmed = trimmed.replace("[CHAPTER]", "").replace("[/CHAPTER]", "")
+        if (trimmed.contains('[') || trimmed.contains('<')) {
+            trimmed = trimmed.replace(CHAPTER_OPEN_REGEX, "").replace(CHAPTER_CLOSE_REGEX, "")
         }
         trimmed = trimmed.trim()
         if (trimmed.isEmpty() || trimmed.length > 80) return false

@@ -160,13 +160,19 @@ fun ReaderComposeScreen(
                 if (event.type == KeyEventType.KeyDown && state.canTurnPageWithVolumeKey()) {
                     when (event.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                            state.webViewRef?.evaluateJavascript("window.nextPage();", null)
-                            if (SettingsManager.isHapticFeedbackEnabled(context)) state.triggerVibration(false)
+                            state.webViewRef?.evaluateJavascript("if(window.nextPage){window.nextPage();}else{false;}") { raw ->
+                                if (raw == "true" && SettingsManager.isHapticFeedbackEnabled(context)) {
+                                    state.triggerVibration(false)
+                                }
+                            }
                             true
                         }
                         KeyEvent.KEYCODE_VOLUME_UP -> {
-                            state.webViewRef?.evaluateJavascript("window.prevPage();", null)
-                            if (SettingsManager.isHapticFeedbackEnabled(context)) state.triggerVibration(false)
+                            state.webViewRef?.evaluateJavascript("if(window.prevPage){window.prevPage();}else{false;}") { raw ->
+                                if (raw == "true" && SettingsManager.isHapticFeedbackEnabled(context)) {
+                                    state.triggerVibration(false)
+                                }
+                            }
                             true
                         }
                         else -> false

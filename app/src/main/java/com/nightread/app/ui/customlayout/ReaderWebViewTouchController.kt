@@ -42,7 +42,9 @@ internal class ReaderWebViewTouchController(
     private var isVerticalDrag = false
     private var isHorizontalSwipe = false
     private var isLongPressTriggered = false
+    private var isMultiTouchIgnored = false
     private var lastExtendEvalTime = 0L
+    private var lastSwipeDragEvalTime = 0L
     private val longPressTimeoutMs = ViewConfiguration.getLongPressTimeout().toLong().coerceIn(320L, 550L)
 
     private var isSelectionActive = false
@@ -163,10 +165,12 @@ internal class ReaderWebViewTouchController(
                 isVerticalDrag = false
                 isHorizontalSwipe = false
                 isLongPressTriggered = false
+                isMultiTouchIgnored = false
                 draggingHandle = null
                 pendingBarAction = null
                 wasSelectionActiveOnDown = isSelectionActive
                 lastExtendEvalTime = 0L
+                lastSwipeDragEvalTime = 0L
                 webView.removeCallbacks(longPressRunnable)
 
                 if (isSelectionActive && webView.width > 0 && webView.height > 0) {
@@ -214,7 +218,35 @@ internal class ReaderWebViewTouchController(
 
                 webView.postDelayed(longPressRunnable, longPressTimeoutMs)
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!isMultiTouchIgnored) {
+                    isMultiTouchIgnored = true
+                    webView.removeCallbacks(longPressRunnable)
+                    cancelEdgeTurn()
+                    dismissLoupe()
+                    if (isHorizontalSwipe) {
+                        webView.evaluateJavascript("if(window.snapCurrentPage){window.snapCurrentPage();}", null)
+                    }
+                    if (draggingHandle != null || isLongPressTriggered) {
+                        draggingHandle = null
+                        webView.evaluateJavascript(
+                            "window.finishSelectionDrag ? window.finishSelectionDrag() : ''"
+                        ) { raw ->
+                            applySelectionStateFromJs(raw)
+                        }
+                    }
+                    pendingBarAction = null
+                    isVerticalDrag = false
+                    isHorizontalSwipe = false
+                    isLongPressTriggered = false
+                    wasSelectionActiveOnDown = false
+                }
+                return true
+            }
             MotionEvent.ACTION_MOVE -> {
+                if (isMultiTouchIgnored || event.pointerCount > 1) {
+                    return true
+                }
                 val currentX = event.x
                 val currentY = event.y
                 val deltaX = currentX - downX
@@ -267,19 +299,23 @@ internal class ReaderWebViewTouchController(
                 }
 
                 if (!isVerticalDrag && !isHorizontalSwipe) {
-                    if (abs(deltaX) > dragThreshold && abs(deltaX) >= abs(deltaY)) {
+                    if (abs(deltaX) > dragThreshold && abs(deltaX) >= abs(deltaY) * 1.1f) {
                         isHorizontalSwipe = true
                         resetSelectionState()
                         webView.evaluateJavascript("if(window.clearTextSelection){window.clearTextSelection();}", null)
-                    } else if (abs(deltaY) > dragThreshold * 1.4f && abs(deltaY) > abs(deltaX) * 1.3f) {
+                    } else if (abs(deltaY) > dragThreshold * 1.2f && abs(deltaY) > abs(deltaX) * 1.1f) {
                         isVerticalDrag = true
                         lastY = currentY
                     }
                 }
 
                 if (isHorizontalSwipe) {
-                    val deltaCssPx = deltaX / densityPx
-                    webView.evaluateJavascript("if(window.onSwipeDrag){window.onSwipeDrag($deltaCssPx);}", null)
+                    val now = System.currentTimeMillis()
+                    if (now - lastSwipeDragEvalTime >= 16L) {
+                        lastSwipeDragEvalTime = now
+                        val deltaCssPx = deltaX / densityPx
+                        webView.evaluateJavascript("if(window.onSwipeDrag){window.onSwipeDrag($deltaCssPx);}", null)
+                    }
                 } else if (isVerticalDrag) {
                     val stepY = currentY - lastY
                     onVerticalScroll(downX, stepY)
@@ -287,6 +323,10 @@ internal class ReaderWebViewTouchController(
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (isMultiTouchIgnored) {
+                    isMultiTouchIgnored = false
+                    return true
+                }
                 webView.removeCallbacks(longPressRunnable)
                 cancelEdgeTurn()
                 val upX = event.x
@@ -331,11 +371,13 @@ internal class ReaderWebViewTouchController(
                     val isQuickFlick = abs(deltaX) > 36f * densityPx && duration < 320L
                     if (abs(deltaX) > swipeCommitDistance || isQuickFlick) {
                         if (deltaX > 0f) {
-                            webView.evaluateJavascript("if(window.prevPage){window.prevPage();}", null)
-                            onPreviousPage()
+                            webView.evaluateJavascript("if(window.prevPage){window.prevPage();}else{false;}") { raw ->
+                                if (raw == "true") onPreviousPage()
+                            }
                         } else {
-                            webView.evaluateJavascript("if(window.nextPage){window.nextPage();}", null)
-                            onNextPage()
+                            webView.evaluateJavascript("if(window.nextPage){window.nextPage();}else{false;}") { raw ->
+                                if (raw == "true") onNextPage()
+                            }
                         }
                     } else {
                         webView.evaluateJavascript("if(window.snapCurrentPage){window.snapCurrentPage();}", null)
@@ -374,6 +416,7 @@ internal class ReaderWebViewTouchController(
                 isVerticalDrag = false
                 isHorizontalSwipe = false
                 isLongPressTriggered = false
+                isMultiTouchIgnored = false
                 wasSelectionActiveOnDown = false
             }
         }
@@ -440,12 +483,14 @@ internal class ReaderWebViewTouchController(
 
     private fun handleNormalTap(xNorm: Float, yNorm: Float) {
         val goPrev = {
-            webView.evaluateJavascript("if(window.prevPage){window.prevPage();}", null)
-            onPreviousPage()
+            webView.evaluateJavascript("if(window.prevPage){window.prevPage();}else{false;}") { raw ->
+                if (raw == "true") onPreviousPage()
+            }
         }
         val goNext = {
-            webView.evaluateJavascript("if(window.nextPage){window.nextPage();}", null)
-            onNextPage()
+            webView.evaluateJavascript("if(window.nextPage){window.nextPage();}else{false;}") { raw ->
+                if (raw == "true") onNextPage()
+            }
         }
         when (getTapZoneScheme()) {
             "disabled" -> {

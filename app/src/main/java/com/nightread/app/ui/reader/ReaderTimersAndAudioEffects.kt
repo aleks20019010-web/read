@@ -450,9 +450,11 @@ internal fun ReaderAutoScrollAndSleepEffects(
             state.sleepTimerRemaining = state.sleepTimerDuration * 60 * 1000L
             while (state.sleepTimerRemaining > 0 && state.isSleepTimerEnabled) {
                 delay(1000L)
-                state.sleepTimerRemaining -= 1000L
+                state.sleepTimerRemaining = (state.sleepTimerRemaining - 1000L).coerceAtLeast(0L)
             }
             if (state.isSleepTimerEnabled && state.sleepTimerRemaining <= 0) {
+                val wasTtsPlaying = ttsManager.state.value.isPlaying
+                val wasAutoScrolling = state.isAutoScrollEnabled && !state.isAutoScrollPaused
                 ttsManager.pause()
                 ttsManager.setSleepFadeVolume(1.0f)
                 if (state.isAutoScrollEnabled) {
@@ -460,7 +462,12 @@ internal fun ReaderAutoScrollAndSleepEffects(
                 }
                 SettingsManager.setSleepTimerEnabled(context, false)
                 state.isSleepTimerEnabled = false
-                state.showGestureIndicator("Таймер сна: озвучка на паузе", Icons.Filled.Timer)
+                val msg = when {
+                    wasTtsPlaying -> "Таймер сна: озвучка на паузе"
+                    wasAutoScrolling -> "Таймер сна: автолистание на паузе"
+                    else -> "Таймер сна завершён"
+                }
+                state.showGestureIndicator(msg, Icons.Filled.Timer)
             }
         } else {
             state.sleepTimerRemaining = 0L
@@ -498,7 +505,7 @@ internal fun ReaderAutoScrollAndSleepEffects(
             var lastShakeAt = 0L
             val shakeListener = object : SensorEventListener {
                 override fun onSensorChanged(event: SensorEvent?) {
-                    if (event == null || state.sleepTimerRemaining <= 0L) return
+                    if (event == null || event.values.size < 3 || state.sleepTimerRemaining <= 0L) return
                     val gx = event.values[0] / SensorManager.GRAVITY_EARTH
                     val gy = event.values[1] / SensorManager.GRAVITY_EARTH
                     val gz = event.values[2] / SensorManager.GRAVITY_EARTH
