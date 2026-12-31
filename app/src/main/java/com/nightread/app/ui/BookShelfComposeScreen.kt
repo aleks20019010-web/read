@@ -1,6 +1,5 @@
 package com.nightread.app.ui
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,13 +21,9 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,11 +47,8 @@ import com.nightread.app.R
 import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.BookDeletionManager
 import com.nightread.app.data.BookEntity
-import com.nightread.app.data.BookMetadataSyncStore
 import com.nightread.app.data.BookReadingStatus
 import com.nightread.app.data.BookShelvesHelper
-import com.nightread.app.data.LibraryFlagsSyncStore
-import com.nightread.app.data.SafeProgressManager
 import com.nightread.app.data.SettingsManager
 import com.nightread.app.util.StoragePermissionHelper
 import kotlinx.coroutines.Dispatchers
@@ -368,7 +360,13 @@ internal fun BookShelfComposeScreen(
                         val target = !allSelectedFavorite
                         scope.launch {
                             withContext(Dispatchers.IO) {
-                                applyBatchFavorite(context.applicationContext, selectedBooksList, target)
+                                val appCtx = context.applicationContext
+                                BookBatchOperationsHelper.toggleFavorite(
+                                    appContext = appCtx,
+                                    bookDao = AppDatabase.getDatabase(appCtx).bookDao(),
+                                    unique = selectedBooksList.distinctBy { it.sha1 },
+                                    targetState = target
+                                )
                             }
                             CustomToast.show(
                                 context,
@@ -386,7 +384,13 @@ internal fun BookShelfComposeScreen(
                         val target = !allSelectedWantToRead
                         scope.launch {
                             withContext(Dispatchers.IO) {
-                                applyBatchWantToRead(context.applicationContext, selectedBooksList, target)
+                                val appCtx = context.applicationContext
+                                BookBatchOperationsHelper.toggleWantToRead(
+                                    appContext = appCtx,
+                                    bookDao = AppDatabase.getDatabase(appCtx).bookDao(),
+                                    unique = selectedBooksList.distinctBy { it.sha1 },
+                                    targetState = target
+                                )
                             }
                             CustomToast.show(
                                 context,
@@ -532,7 +536,16 @@ internal fun BookShelfComposeScreen(
                 showBatchShelvesDialog = false
                 scope.launch {
                     withContext(Dispatchers.IO) {
-                        applyBatchShelves(context.applicationContext, targetBooks, shelvesToAdd, shelvesToRemove)
+                        val appCtx = context.applicationContext
+                        BookBatchOperationsHelper.applyShelfUpdates(
+                            appContext = appCtx,
+                            bookDao = AppDatabase.getDatabase(appCtx).bookDao(),
+                            books = targetBooks,
+                            shelvesToAdd = shelvesToAdd,
+                            shelvesToRemove = shelvesToRemove,
+                            favoriteOverride = null,
+                            wantToReadOverride = null
+                        )
                     }
                     isSelectionMode = false
                     selectedSha1s = emptySet()
@@ -551,7 +564,13 @@ internal fun BookShelfComposeScreen(
                 showBatchStatusDialog = false
                 scope.launch {
                     withContext(Dispatchers.IO) {
-                        applyBatchStatus(context.applicationContext, targetBooks, target)
+                        val appCtx = context.applicationContext
+                        BookBatchOperationsHelper.setReadingStatus(
+                            appContext = appCtx,
+                            bookDao = AppDatabase.getDatabase(appCtx).bookDao(),
+                            unique = targetBooks.distinctBy { it.sha1 },
+                            target = target
+                        )
                     }
                     isSelectionMode = false
                     selectedSha1s = emptySet()
@@ -569,229 +588,44 @@ internal fun BookShelfComposeScreen(
     if (showBatchDeleteDialog && selectedBooksList.isNotEmpty()) {
         val hasPermission = StoragePermissionHelper.hasStoragePermission(context)
         val targetBooks = selectedBooksList
-        AlertDialog(
-            onDismissRequest = { if (!isDeletingBatch) showBatchDeleteDialog = false },
-            title = {
-                Text(
-                    text = "Удалить выбранные книги (${targetBooks.size})?",
-                    color = Color(0xFFF1F5F9)
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Книги будут удалены из библиотеки вместе с прогрессом чтения и обложками.",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 13.sp
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isDeletingBatch) {
-                                deleteFromDeviceChecked = !deleteFromDeviceChecked
+        BookShelfBatchDeleteDialog(
+            selectedCount = targetBooks.size,
+            hasStoragePermission = hasPermission,
+            deleteFromDeviceChecked = deleteFromDeviceChecked,
+            isDeletingBatch = isDeletingBatch,
+            onDeleteFromDeviceChanged = { deleteFromDeviceChecked = it },
+            onDismiss = { showBatchDeleteDialog = false },
+            onConfirmDelete = {
+                val deleteFiles = deleteFromDeviceChecked
+                isDeletingBatch = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        BookDeletionManager.deleteBooks(
+                            context = context.applicationContext,
+                            books = targetBooks,
+                            deleteFromDevice = deleteFiles,
+                            recordAsDeleted = true
+                        )
+                    }
+                    isDeletingBatch = false
+                    showBatchDeleteDialog = false
+                    isSelectionMode = false
+                    selectedSha1s = emptySet()
+                    onBooksDeleted?.invoke()
+                    val msg = if (deleteFiles) {
+                        buildString {
+                            append("Удалено из библиотеки: ${result.deletedFromLibrary}")
+                            append(", файлов с устройства: ${result.deletedFiles}")
+                            if (result.failedFiles > 0) {
+                                append(" (не удалось удалить файлов: ${result.failedFiles})")
                             }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = deleteFromDeviceChecked,
-                            enabled = !isDeletingBatch,
-                            onCheckedChange = { deleteFromDeviceChecked = it }
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Также удалить файлы с устройства",
-                            color = Color(0xFFF1F5F9),
-                            fontSize = 14.sp
-                        )
-                    }
-                    if (deleteFromDeviceChecked && !hasPermission) {
-                        Text(
-                            text = "Нет полного доступа к памяти устройства: файлы из общих папок могут не удалиться без разрешения в настройках.",
-                            color = Color(0xFFF59E0B),
-                            fontSize = 12.sp
-                        )
-                    }
-                    if (isDeletingBatch) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Text(
-                                text = "Удаление...",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 13.sp
-                            )
                         }
+                    } else {
+                        "Удалено из библиотеки: ${result.deletedFromLibrary}"
                     }
+                    CustomToast.show(context, msg)
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isDeletingBatch,
-                    onClick = {
-                        val deleteFiles = deleteFromDeviceChecked
-                        isDeletingBatch = true
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                BookDeletionManager.deleteBooks(
-                                    context = context.applicationContext,
-                                    books = targetBooks,
-                                    deleteFromDevice = deleteFiles,
-                                    recordAsDeleted = true
-                                )
-                            }
-                            isDeletingBatch = false
-                            showBatchDeleteDialog = false
-                            isSelectionMode = false
-                            selectedSha1s = emptySet()
-                            onBooksDeleted?.invoke()
-                            val msg = if (deleteFiles) {
-                                buildString {
-                                    append("Удалено из библиотеки: ${result.deletedFromLibrary}")
-                                    append(", файлов с устройства: ${result.deletedFiles}")
-                                    if (result.failedFiles > 0) {
-                                        append(" (не удалось удалить файлов: ${result.failedFiles})")
-                                    }
-                                }
-                            } else {
-                                "Удалено из библиотеки: ${result.deletedFromLibrary}"
-                            }
-                            CustomToast.show(context, msg)
-                        }
-                    }
-                ) {
-                    Text(text = "Удалить", color = Color(0xFFFF6B6B))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isDeletingBatch,
-                    onClick = { showBatchDeleteDialog = false }
-                ) {
-                    Text(text = "Отмена", color = Color(0xFF00BCD4))
-                }
-            },
-            containerColor = Color(0xFF192236),
-            titleContentColor = Color(0xFFF1F5F9),
-            textContentColor = Color(0xFFF1F5F9)
+            }
         )
-    }
-}
-
-private suspend fun applyBatchShelves(
-    appCtx: Context,
-    books: List<BookEntity>,
-    shelvesToAdd: Set<String>,
-    shelvesToRemove: Set<String>
-) {
-    val dao = AppDatabase.getDatabase(appCtx).bookDao()
-    val prevTagsBySha1 = books.associate { it.sha1 to it.tags }
-    val updated = books.distinctBy { it.sha1 }.mapNotNull { book ->
-        var nextTags = book.tags
-        shelvesToRemove.forEach { nextTags = BookShelvesHelper.removeShelf(nextTags, it) }
-        shelvesToAdd.forEach { nextTags = BookShelvesHelper.addShelf(nextTags, it) }
-        if (nextTags != book.tags) book.copy(tags = nextTags) else null
-    }
-    if (updated.isNotEmpty()) {
-        updated.chunked(200).forEach { dao.updateBooks(it) }
-        val changedSha1s = updated.filter { it.tags != prevTagsBySha1[it.sha1] }.map { it.sha1 }
-        if (changedSha1s.isNotEmpty()) {
-            BookMetadataSyncStore.recordBatchTagsChanges(appCtx, changedSha1s)
-        }
-    }
-}
-
-private suspend fun applyBatchFavorite(
-    appCtx: Context,
-    books: List<BookEntity>,
-    target: Boolean
-) {
-    val dao = AppDatabase.getDatabase(appCtx).bookDao()
-    val updated = books.distinctBy { it.sha1 }
-        .filter { it.isFavorite != target }
-        .map { it.copy(isFavorite = target) }
-    if (updated.isNotEmpty()) {
-        updated.chunked(200).forEach { dao.updateBooks(it) }
-        LibraryFlagsSyncStore.recordBatchFlagChanges(appCtx, updated.map { it.sha1 })
-    }
-}
-
-private suspend fun applyBatchWantToRead(
-    appCtx: Context,
-    books: List<BookEntity>,
-    target: Boolean
-) {
-    val dao = AppDatabase.getDatabase(appCtx).bookDao()
-    val updated = books.distinctBy { it.sha1 }
-        .filter { it.isWantToRead != target }
-        .map { it.copy(isWantToRead = target) }
-    if (updated.isNotEmpty()) {
-        updated.chunked(200).forEach { dao.updateBooks(it) }
-        LibraryFlagsSyncStore.recordBatchFlagChanges(appCtx, updated.map { it.sha1 })
-    }
-}
-
-private suspend fun applyBatchStatus(
-    appCtx: Context,
-    books: List<BookEntity>,
-    target: BookReadingStatus.ReadingCategory
-) {
-    val dao = AppDatabase.getDatabase(appCtx).bookDao()
-    val spEditor = appCtx.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
-    val safeMgr = runCatching { SafeProgressManager.getInstance(appCtx) }.getOrNull()
-    val now = System.currentTimeMillis()
-    val updated = ArrayList<BookEntity>(books.size)
-
-    for (book in books.distinctBy { it.sha1 }) {
-        val currentCat = BookReadingStatus.getCategory(book)
-        if (currentCat == target) continue
-        val next = when (target) {
-            BookReadingStatus.ReadingCategory.UNREAD -> {
-                spEditor
-                    .remove("book_page_${book.sha1}")
-                    .remove(SettingsManager.bookCharOffsetKey(book.sha1))
-                    .remove("book_last_timestamp_${book.sha1}")
-                runCatching { safeMgr?.clearProgress(book.sha1) }
-                book.copy(currentProgressChar = 0, currentPageIndex = 0, lastReadTime = 0L)
-            }
-            BookReadingStatus.ReadingCategory.READING -> {
-                val safeTotal = maxOf(book.totalCharacters, 1000)
-                val newChar = if (currentCat == BookReadingStatus.ReadingCategory.FINISHED) {
-                    (safeTotal / 2).coerceAtLeast(1)
-                } else {
-                    maxOf(book.currentProgressChar, 1)
-                }
-                spEditor
-                    .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                    .putInt(SettingsManager.bookCharOffsetKey(book.sha1), newChar)
-                    .putLong("book_last_timestamp_${book.sha1}", now)
-                runCatching {
-                    safeMgr?.saveProgressWithTimestamp(book.sha1, book.currentPageIndex, 0, newChar, now)
-                }
-                book.copy(totalCharacters = safeTotal, currentProgressChar = newChar, lastReadTime = now)
-            }
-            BookReadingStatus.ReadingCategory.FINISHED -> {
-                val safeTotal = maxOf(book.totalCharacters, 1000)
-                spEditor
-                    .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                    .putInt(SettingsManager.bookCharOffsetKey(book.sha1), safeTotal)
-                    .putLong("book_last_timestamp_${book.sha1}", now)
-                runCatching {
-                    safeMgr?.saveProgressWithTimestamp(book.sha1, book.currentPageIndex, 0, safeTotal, now)
-                }
-                book.copy(totalCharacters = safeTotal, currentProgressChar = safeTotal, lastReadTime = now)
-            }
-        }
-        updated.add(next)
-    }
-    spEditor.apply()
-    if (updated.isNotEmpty()) {
-        updated.chunked(200).forEach { dao.updateBooks(it) }
     }
 }

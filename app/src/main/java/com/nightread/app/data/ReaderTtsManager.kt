@@ -1,11 +1,9 @@
 package com.nightread.app.data
 
 import android.content.Context
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import com.nightread.app.service.ReaderTtsMediaService
 import com.nightread.app.service.TtsMediaController
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 data class TtsVoiceOption(
     val name: String,
@@ -69,15 +65,9 @@ class ReaderTtsManager(
     )
     val state: StateFlow<ReaderTtsState> = _state.asStateFlow()
 
-    private var tts: TextToSpeech? = null
     private var segments: List<TtsSegment> = emptyList()
     private var lastPreparedText: String = ""
     private var prepareGeneration: Long = 0L
-    private var preferredLocale: Locale = Locale("ru", "RU")
-    private var playbackGeneration: Long = 0L
-    private val queuedUtteranceMap = ConcurrentHashMap<String, Pair<Long, Int>>()
-    private var highestQueuedSegmentIndex: Int = -1
-    private var pendingAutoPlayIndex: Int? = null
     private var isReleased = false
     private var metaBookSha1: String = ""
     private var metaBookTitle: String = ""
@@ -100,6 +90,70 @@ class ReaderTtsManager(
         onDuckVolumeRestored = { syncMediaNotification() }
     )
 
+    private val engineController = TtsEngineController(
+        appContext = appContext,
+        mainHandler = mainHandler,
+        isReleased = { isReleased },
+        getState = { _state.value },
+        getSegments = { segments },
+        getChapterEndOffsets = { chapterEndOffsets },
+        getSleepFadeVolume = { sleepFadeVolume },
+        getDuckingVolumeScale = { audioFocusController.duckingVolumeScale },
+        resolveSpokenText = { resolveSpokenText(it) },
+        onStateUpdate = { updater -> _state.value = updater(_state.value) },
+        onAutoPlayReady = { idx -> playAtIndex(idx) },
+        onSegmentStarted = { idx, seg ->
+            _state.value = _state.value.copy(
+                isPlaying = true,
+                currentSegmentIndex = idx,
+                currentSnippet = seg.text,
+                currentCharOffset = seg.startOffset,
+                currentEndOffset = seg.endOffset
+            )
+            syncMediaNotification()
+            onOffsetChanged(seg.startOffset)
+        },
+        onChapterBoundaryStopped = { idx, seg ->
+            sleepFadeVolume = 1.0f
+            audioFocusController.unregisterBecomingNoisyReceiver()
+            audioFocusController.abandonAudioFocus()
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                currentSegmentIndex = idx,
+                currentSnippet = seg.text,
+                currentCharOffset = seg.startOffset,
+                currentEndOffset = seg.endOffset,
+                sleepFadeVolume = 1.0f
+            )
+            syncMediaNotification()
+            onOffsetChanged(seg.startOffset)
+            onChapterEndStopped()
+        },
+        onQueueFinished = { lastIdx ->
+            sleepFadeVolume = 1.0f
+            audioFocusController.unregisterBecomingNoisyReceiver()
+            audioFocusController.abandonAudioFocus()
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                currentSegmentIndex = lastIdx,
+                sleepFadeVolume = 1.0f
+            )
+            syncMediaNotification()
+            if (_state.value.stopAtChapterEnd) {
+                onChapterEndStopped()
+            }
+        },
+        onSynthesisError = { message ->
+            audioFocusController.unregisterBecomingNoisyReceiver()
+            audioFocusController.abandonAudioFocus()
+            _state.value = _state.value.copy(
+                isPlaying = false,
+                errorMessage = message
+            )
+            syncMediaNotification()
+        }
+    )
+
     fun setBookMetadata(sha1: String, title: String, author: String) {
         metaBookSha1 = sha1
         metaBookTitle = title
@@ -115,7 +169,7 @@ class ReaderTtsManager(
 
     fun setSleepFadeVolume(volume: Float) {
         val clamped = volume.coerceIn(0.08f, 1.0f)
-        if (kotlin.math.abs(sleepFadeVolume - clamped) < 0.02f) return
+        if (abs(sleepFadeVolume - clamped) < 0.02f) return
         sleepFadeVolume = clamped
         _state.value = _state.value.copy(sleepFadeVolume = clamped)
     }
@@ -128,33 +182,23 @@ class ReaderTtsManager(
     }
 
     override fun onMediaPlay() {
-        mainHandler.post {
-            if (!isReleased) resume()
-        }
+        mainHandler.post { if (!isReleased) resume() }
     }
 
     override fun onMediaPause() {
-        mainHandler.post {
-            if (!isReleased) pause()
-        }
+        mainHandler.post { if (!isReleased) pause() }
     }
 
     override fun onMediaNext() {
-        mainHandler.post {
-            if (!isReleased) nextSentence()
-        }
+        mainHandler.post { if (!isReleased) nextSentence() }
     }
 
     override fun onMediaPrev() {
-        mainHandler.post {
-            if (!isReleased) previousSentence()
-        }
+        mainHandler.post { if (!isReleased) previousSentence() }
     }
 
     override fun onMediaStop() {
-        mainHandler.post {
-            if (!isReleased) stopAndClose()
-        }
+        mainHandler.post { if (!isReleased) stopAndClose() }
     }
 
     private fun syncMediaNotification() {
@@ -205,7 +249,7 @@ class ReaderTtsManager(
 
     private fun applyPreparedSegments(parsed: List<TtsSegment>) {
         segments = parsed
-        preferredLocale = TtsTextSegmenter.detectLanguageLocale(parsed)
+        engineController.setPreferredLocale(TtsTextSegmenter.detectLanguageLocale(parsed))
         val curIdx = _state.value.currentSegmentIndex.coerceIn(0, (parsed.size - 1).coerceAtLeast(0))
         _state.value = _state.value.copy(
             totalSegments = parsed.size,
@@ -213,7 +257,7 @@ class ReaderTtsManager(
             currentSnippet = parsed.getOrNull(curIdx)?.text.orEmpty()
         )
         if (_state.value.isReady) {
-            applyVoiceOrLanguage()
+            engineController.applyVoiceOrLanguage()
         }
     }
 
@@ -246,8 +290,7 @@ class ReaderTtsManager(
         when {
             current.isPlaying -> pause()
             current.isActive && segments.isNotEmpty() -> {
-                val idx = current.currentSegmentIndex.coerceIn(0, segments.lastIndex)
-                playAtIndex(idx)
+                playAtIndex(current.currentSegmentIndex.coerceIn(0, segments.lastIndex))
             }
             else -> startOrResumeFromOffset(fallbackOffset)
         }
@@ -255,10 +298,10 @@ class ReaderTtsManager(
 
     fun pause() {
         audioFocusController.resetTransientAndDuckState()
-        invalidateQueue()
-        pendingAutoPlayIndex = null
+        engineController.invalidateQueue()
+        engineController.pendingAutoPlayIndex = null
         sleepFadeVolume = 1.0f
-        runCatching { tts?.stop() }
+        engineController.stopEngineSafely()
         audioFocusController.unregisterBecomingNoisyReceiver()
         audioFocusController.abandonAudioFocus()
         _state.value = _state.value.copy(isPlaying = false, sleepFadeVolume = 1.0f)
@@ -266,9 +309,9 @@ class ReaderTtsManager(
     }
 
     private fun pauseForTransientFocusLoss() {
-        invalidateQueue()
-        pendingAutoPlayIndex = null
-        runCatching { tts?.stop() }
+        engineController.invalidateQueue()
+        engineController.pendingAutoPlayIndex = null
+        engineController.stopEngineSafely()
         audioFocusController.unregisterBecomingNoisyReceiver()
         _state.value = _state.value.copy(isPlaying = false)
         syncMediaNotification()
@@ -277,26 +320,23 @@ class ReaderTtsManager(
     fun resume() {
         if (segments.isEmpty()) return
         audioFocusController.resetTransientAndDuckState()
-        val idx = _state.value.currentSegmentIndex.coerceIn(0, segments.lastIndex)
-        playAtIndex(idx)
+        playAtIndex(_state.value.currentSegmentIndex.coerceIn(0, segments.lastIndex))
     }
 
     fun nextSentence() {
         if (segments.isEmpty()) return
-        val nextIdx = (_state.value.currentSegmentIndex + 1).coerceAtMost(segments.lastIndex)
-        moveToSegment(nextIdx, syncWhenIdle = false)
+        moveToSegment((_state.value.currentSegmentIndex + 1).coerceAtMost(segments.lastIndex), syncWhenIdle = false)
     }
 
     fun previousSentence() {
         if (segments.isEmpty()) return
-        val prevIdx = (_state.value.currentSegmentIndex - 1).coerceAtLeast(0)
-        moveToSegment(prevIdx, syncWhenIdle = false)
+        moveToSegment((_state.value.currentSegmentIndex - 1).coerceAtLeast(0), syncWhenIdle = false)
     }
 
     fun cycleSpeed(): Float {
         val current = _state.value.speechRate
         val presets = TtsVoiceCatalogHelper.SPEED_PRESETS
-        val idx = presets.indexOfFirst { kotlin.math.abs(it - current) < 0.05f }
+        val idx = presets.indexOfFirst { abs(it - current) < 0.05f }
         val nextSpeed = presets[(idx + 1) % presets.size]
         setSpeechRate(nextSpeed)
         return nextSpeed
@@ -306,7 +346,7 @@ class ReaderTtsManager(
         val clamped = rate.coerceIn(0.75f, 2.0f)
         SettingsManager.setTtsSpeechRate(appContext, clamped)
         _state.value = _state.value.copy(speechRate = clamped)
-        runCatching { tts?.setSpeechRate(clamped) }
+        engineController.setSpeechRateSafely(clamped)
         syncMediaNotification()
         if (_state.value.isPlaying) {
             playAtIndex(_state.value.currentSegmentIndex)
@@ -317,8 +357,8 @@ class ReaderTtsManager(
         val normalized = voiceName.trim()
         SettingsManager.setTtsVoiceName(appContext, normalized)
         _state.value = _state.value.copy(voiceName = normalized, errorMessage = null)
-        if (tts != null && _state.value.isReady) {
-            applyVoiceOrLanguage()
+        if (engineController.hasEngine && _state.value.isReady) {
+            engineController.applyVoiceOrLanguage()
             if (_state.value.isPlaying) {
                 playAtIndex(_state.value.currentSegmentIndex)
             }
@@ -327,8 +367,7 @@ class ReaderTtsManager(
 
     fun jumpToSegmentIndex(targetIndex: Int) {
         if (segments.isEmpty()) return
-        val safeIdx = targetIndex.coerceIn(0, segments.lastIndex)
-        moveToSegment(safeIdx, syncWhenIdle = true)
+        moveToSegment(targetIndex.coerceIn(0, segments.lastIndex), syncWhenIdle = true)
     }
 
     private fun moveToSegment(targetIndex: Int, syncWhenIdle: Boolean) {
@@ -387,8 +426,8 @@ class ReaderTtsManager(
         val newRules = TtsPronunciationManager.getRules(appContext)
 
         val prev = _state.value
-        val voiceOrToneChanged = kotlin.math.abs(prev.speechRate - newRate) > 0.005f ||
-            kotlin.math.abs(prev.pitch - newPitch) > 0.005f ||
+        val voiceOrToneChanged = abs(prev.speechRate - newRate) > 0.005f ||
+            abs(prev.pitch - newPitch) > 0.005f ||
             prev.voiceName != newVoice
         val pronunciationChanged = smartCleanupEnabled != newSmartCleanup ||
             pronunciationRulesSnapshot != newRules
@@ -400,7 +439,6 @@ class ReaderTtsManager(
         if (pronunciationChanged) {
             smartCleanupEnabled = newSmartCleanup
             pronunciationRulesSnapshot = newRules
-            refreshPronunciation()
         }
 
         _state.value = _state.value.copy(
@@ -410,25 +448,18 @@ class ReaderTtsManager(
             stopAtChapterEnd = newStopChapterEnd
         )
 
-        val engine = tts
-        if (engine != null && _state.value.isReady) {
+        if (engineController.hasEngine && _state.value.isReady) {
             if (voiceOrToneChanged) {
-                runCatching { engine.setSpeechRate(newRate) }
-                runCatching { engine.setPitch(newPitch) }
+                engineController.setSpeechRateSafely(newRate)
+                engineController.setPitchSafely(newPitch)
                 if (prev.voiceName != newVoice) {
-                    applyVoiceOrLanguage()
+                    engineController.applyVoiceOrLanguage()
                 }
             }
             if (_state.value.isPlaying && (voiceOrToneChanged || pronunciationChanged)) {
                 playAtIndex(_state.value.currentSegmentIndex)
             }
         }
-    }
-
-    private fun refreshPronunciation() {
-        // Spoken text is now normalized lazily right before enqueueing each utterance,
-        // so updating pronunciationRulesSnapshot / smartCleanupEnabled takes effect immediately
-        // without re-running regexes over the entire book on the main thread.
     }
 
     private fun resolveSpokenText(seg: TtsSegment): String {
@@ -445,10 +476,10 @@ class ReaderTtsManager(
 
     fun stopAndClose() {
         audioFocusController.resetTransientAndDuckState()
-        invalidateQueue()
-        pendingAutoPlayIndex = null
+        engineController.invalidateQueue()
+        engineController.pendingAutoPlayIndex = null
         sleepFadeVolume = 1.0f
-        runCatching { tts?.stop() }
+        engineController.stopEngineSafely()
         audioFocusController.unregisterBecomingNoisyReceiver()
         audioFocusController.abandonAudioFocus()
         _state.value = _state.value.copy(
@@ -464,14 +495,10 @@ class ReaderTtsManager(
     fun release() {
         isReleased = true
         audioFocusController.resetTransientAndDuckState()
-        invalidateQueue()
-        pendingAutoPlayIndex = null
+        engineController.invalidateQueue()
+        engineController.pendingAutoPlayIndex = null
         sleepFadeVolume = 1.0f
-        runCatching {
-            tts?.stop()
-            tts?.shutdown()
-        }
-        tts = null
+        engineController.shutdownAndClear()
         audioFocusController.unregisterBecomingNoisyReceiver()
         audioFocusController.abandonAudioFocus()
         ReaderTtsMediaService.unregisterController(this)
@@ -484,68 +511,18 @@ class ReaderTtsManager(
         syncMediaNotification()
     }
 
-    private fun invalidateQueue(): Long {
-        playbackGeneration++
-        queuedUtteranceMap.clear()
-        highestQueuedSegmentIndex = -1
-        return playbackGeneration
-    }
-
-    private fun buildUtteranceParams(): Bundle {
-        val effectiveVolume = (sleepFadeVolume * audioFocusController.duckingVolumeScale).coerceIn(0.08f, 1.0f)
-        return Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, effectiveVolume)
-        }
-    }
-
-    private fun enqueueSegment(index: Int, generation: Long, queueMode: Int): Boolean {
-        if (isReleased || generation != playbackGeneration) return false
-        val engine = tts ?: return false
-        val seg = segments.getOrNull(index) ?: return false
-        val spoken = resolveSpokenText(seg)
-        if (spoken.isBlank()) return false
-
-        val token = "tts_${generation}_${index}_${UUID.randomUUID()}"
-        queuedUtteranceMap[token] = generation to index
-        val result = runCatching {
-            engine.speak(spoken, queueMode, buildUtteranceParams(), token)
-        }.getOrDefault(TextToSpeech.ERROR)
-        return if (result == TextToSpeech.SUCCESS) {
-            if (index > highestQueuedSegmentIndex) {
-                highestQueuedSegmentIndex = index
-            }
-            true
-        } else {
-            queuedUtteranceMap.remove(token)
-            false
-        }
-    }
-
-    private fun maybeEnqueueLookahead(activeIdx: Int, generation: Long) {
-        if (isReleased || generation != playbackGeneration) return
-        val nextIdx = activeIdx + 1
-        if (nextIdx >= segments.size) return
-        if (highestQueuedSegmentIndex >= nextIdx) return
-        if (_state.value.stopAtChapterEnd &&
-            TtsNavigationMath.isChapterBoundaryCrossed(chapterEndOffsets, segments, activeIdx, nextIdx)
-        ) {
-            return
-        }
-        enqueueSegment(nextIdx, generation, TextToSpeech.QUEUE_ADD)
-    }
-
     private fun playAtIndex(index: Int) {
         if (isReleased || segments.isEmpty()) return
         val safeIdx = index.coerceIn(0, segments.lastIndex)
         val segment = segments[safeIdx]
 
-        if (tts == null) {
-            pendingAutoPlayIndex = safeIdx
-            initTts()
+        if (!engineController.hasEngine) {
+            engineController.pendingAutoPlayIndex = safeIdx
+            engineController.initTts()
             return
         }
         if (!_state.value.isReady) {
-            pendingAutoPlayIndex = safeIdx
+            engineController.pendingAutoPlayIndex = safeIdx
             _state.value = _state.value.copy(isInitializing = true)
             return
         }
@@ -558,15 +535,14 @@ class ReaderTtsManager(
             return
         }
 
-        val engine = tts ?: return
-        runCatching { engine.setSpeechRate(_state.value.speechRate) }
-        runCatching { engine.setPitch(_state.value.pitch) }
+        engineController.setSpeechRateSafely(_state.value.speechRate)
+        engineController.setPitchSafely(_state.value.pitch)
 
         audioFocusController.clearTransientFocusLoss()
-        val generation = invalidateQueue()
+        val generation = engineController.invalidateQueue()
         audioFocusController.registerBecomingNoisyReceiver()
 
-        val ok = enqueueSegment(safeIdx, generation, TextToSpeech.QUEUE_FLUSH)
+        val ok = engineController.enqueueSegment(safeIdx, generation, TextToSpeech.QUEUE_FLUSH)
         if (ok) {
             _state.value = _state.value.copy(
                 isActive = true,
@@ -580,238 +556,14 @@ class ReaderTtsManager(
                 errorMessage = null
             )
             syncMediaNotification()
-            maybeEnqueueLookahead(safeIdx, generation)
+            engineController.maybeEnqueueLookahead(safeIdx, generation)
         } else {
-            invalidateQueue()
+            engineController.invalidateQueue()
             audioFocusController.unregisterBecomingNoisyReceiver()
             audioFocusController.abandonAudioFocus()
             _state.value = _state.value.copy(
                 isPlaying = false,
                 errorMessage = "Ошибка синтеза речи"
-            )
-            syncMediaNotification()
-        }
-    }
-
-    private fun initTts() {
-        if (_state.value.isInitializing || tts != null) return
-        _state.value = _state.value.copy(
-            isInitializing = true,
-            isReady = false,
-            errorMessage = null
-        )
-
-        tts = TextToSpeech(appContext) { status ->
-            mainHandler.post {
-                if (isReleased) return@post
-                if (status == TextToSpeech.SUCCESS) {
-                    tts?.let { TtsVoiceCatalogHelper.cacheVoicesFromEngine(it) }
-                    applyVoiceOrLanguage()
-                    tts?.setSpeechRate(_state.value.speechRate)
-                    tts?.setPitch(_state.value.pitch)
-                    attachUtteranceListener()
-                    _state.value = _state.value.copy(
-                        isInitializing = false,
-                        isReady = true,
-                        errorMessage = null
-                    )
-                    val queuedIdx = pendingAutoPlayIndex
-                    pendingAutoPlayIndex = null
-                    if (queuedIdx != null && _state.value.isActive) {
-                        playAtIndex(queuedIdx)
-                    }
-                } else {
-                    pendingAutoPlayIndex = null
-                    _state.value = _state.value.copy(
-                        isInitializing = false,
-                        isReady = false,
-                        isPlaying = false,
-                        errorMessage = "Голосовой движок TTS недоступен на устройстве"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun applyVoiceOrLanguage() {
-        val engine = tts ?: return
-        val desiredVoice = _state.value.voiceName
-        if (desiredVoice.isNotBlank()) {
-            val matched = runCatching {
-                engine.voices?.firstOrNull { it.name == desiredVoice }
-            }.getOrNull()
-            if (matched != null) {
-                val setOk = runCatching { engine.setVoice(matched) }.getOrDefault(TextToSpeech.ERROR)
-                if (setOk == TextToSpeech.SUCCESS) return
-            }
-        }
-        applyPreferredLanguage()
-    }
-
-    private fun applyPreferredLanguage() {
-        val engine = tts ?: return
-        runCatching {
-            val availability = engine.isLanguageAvailable(preferredLocale)
-            if (availability >= TextToSpeech.LANG_AVAILABLE) {
-                engine.language = preferredLocale
-            } else {
-                val fallbackRu = Locale("ru", "RU")
-                val fallbackEn = Locale.US
-                when {
-                    engine.isLanguageAvailable(fallbackRu) >= TextToSpeech.LANG_AVAILABLE -> engine.language = fallbackRu
-                    engine.isLanguageAvailable(fallbackEn) >= TextToSpeech.LANG_AVAILABLE -> engine.language = fallbackEn
-                    else -> engine.language = Locale.getDefault()
-                }
-            }
-        }
-    }
-
-    private fun attachUtteranceListener() {
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                handleUtteranceStart(utteranceId)
-            }
-
-            override fun onDone(utteranceId: String?) {
-                handleUtteranceDone(utteranceId)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                handleUtteranceError(utteranceId)
-            }
-
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                handleUtteranceError(utteranceId)
-            }
-        })
-    }
-
-    private fun handleUtteranceStart(utteranceId: String?) {
-        val entry = utteranceId?.let { queuedUtteranceMap[it] } ?: return
-        val (gen, idx) = entry
-        if (gen != playbackGeneration) return
-        val seg = segments.getOrNull(idx) ?: return
-        mainHandler.post {
-            if (isReleased || gen != playbackGeneration) return@post
-            val prevIdx = _state.value.currentSegmentIndex
-            if (_state.value.stopAtChapterEnd && idx > prevIdx &&
-                TtsNavigationMath.isChapterBoundaryCrossed(chapterEndOffsets, segments, prevIdx, idx)
-            ) {
-                // User enabled "Stop at chapter end" right after lookahead was already queued
-                invalidateQueue()
-                sleepFadeVolume = 1.0f
-                runCatching { tts?.stop() }
-                audioFocusController.unregisterBecomingNoisyReceiver()
-                audioFocusController.abandonAudioFocus()
-                _state.value = _state.value.copy(
-                    isPlaying = false,
-                    currentSegmentIndex = idx,
-                    currentSnippet = seg.text,
-                    currentCharOffset = seg.startOffset,
-                    currentEndOffset = seg.endOffset,
-                    sleepFadeVolume = 1.0f
-                )
-                syncMediaNotification()
-                onOffsetChanged(seg.startOffset)
-                onChapterEndStopped()
-                return@post
-            }
-
-            _state.value = _state.value.copy(
-                isPlaying = true,
-                currentSegmentIndex = idx,
-                currentSnippet = seg.text,
-                currentCharOffset = seg.startOffset,
-                currentEndOffset = seg.endOffset
-            )
-            syncMediaNotification()
-            onOffsetChanged(seg.startOffset)
-            maybeEnqueueLookahead(idx, gen)
-        }
-    }
-
-    private fun handleUtteranceDone(utteranceId: String?) {
-        val entry = utteranceId?.let { queuedUtteranceMap.remove(it) } ?: return
-        val (gen, idx) = entry
-        if (gen != playbackGeneration) return
-        mainHandler.post {
-            if (isReleased || gen != playbackGeneration) return@post
-            val nextIdx = idx + 1
-            if (nextIdx < segments.size) {
-                val nextSeg = segments.getOrNull(nextIdx)
-                val crossedChapter = _state.value.stopAtChapterEnd &&
-                    nextSeg != null &&
-                    TtsNavigationMath.isChapterBoundaryCrossed(chapterEndOffsets, segments, idx, nextIdx)
-                if (crossedChapter && nextSeg != null) {
-                    invalidateQueue()
-                    sleepFadeVolume = 1.0f
-                    audioFocusController.unregisterBecomingNoisyReceiver()
-                    audioFocusController.abandonAudioFocus()
-                    _state.value = _state.value.copy(
-                        isPlaying = false,
-                        currentSegmentIndex = nextIdx,
-                        currentSnippet = nextSeg.text,
-                        currentCharOffset = nextSeg.startOffset,
-                        currentEndOffset = nextSeg.endOffset,
-                        sleepFadeVolume = 1.0f
-                    )
-                    syncMediaNotification()
-                    onChapterEndStopped()
-                } else if (highestQueuedSegmentIndex < nextIdx) {
-                    // Fallback enqueue if lookahead wasn't queued yet
-                    val ok = enqueueSegment(nextIdx, gen, TextToSpeech.QUEUE_ADD)
-                    if (ok) {
-                        maybeEnqueueLookahead(nextIdx, gen)
-                    } else {
-                        invalidateQueue()
-                        audioFocusController.unregisterBecomingNoisyReceiver()
-                        audioFocusController.abandonAudioFocus()
-                        _state.value = _state.value.copy(
-                            isPlaying = false,
-                            errorMessage = "Ошибка синтеза речи"
-                        )
-                        syncMediaNotification()
-                    }
-                } else {
-                    // Lookahead segment is already queued in TextToSpeech; keep buffer 1 ahead
-                    maybeEnqueueLookahead(nextIdx, gen)
-                }
-            } else {
-                invalidateQueue()
-                sleepFadeVolume = 1.0f
-                audioFocusController.unregisterBecomingNoisyReceiver()
-                audioFocusController.abandonAudioFocus()
-                _state.value = _state.value.copy(
-                    isPlaying = false,
-                    currentSegmentIndex = (segments.size - 1).coerceAtLeast(0),
-                    sleepFadeVolume = 1.0f
-                )
-                syncMediaNotification()
-                if (_state.value.stopAtChapterEnd) {
-                    onChapterEndStopped()
-                }
-            }
-        }
-    }
-
-    private fun handleUtteranceError(utteranceId: String?) {
-        if (utteranceId != null) {
-            val entry = queuedUtteranceMap.remove(utteranceId)
-            if (entry != null && entry.first != playbackGeneration) return
-            if (entry == null && utteranceId.startsWith("tts_")) {
-                val parsedGen = utteranceId.removePrefix("tts_").substringBefore('_').toLongOrNull()
-                if (parsedGen != null && parsedGen != playbackGeneration) return
-            }
-        }
-        mainHandler.post {
-            if (isReleased) return@post
-            invalidateQueue()
-            audioFocusController.unregisterBecomingNoisyReceiver()
-            audioFocusController.abandonAudioFocus()
-            _state.value = _state.value.copy(
-                isPlaying = false,
-                errorMessage = "Не удалось воспроизвести фрагмент"
             )
             syncMediaNotification()
         }

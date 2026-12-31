@@ -1,12 +1,10 @@
 package com.nightread.app.ui
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.text.format.Formatter
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
@@ -32,13 +30,10 @@ import com.nightread.app.MainActivity
 import com.nightread.app.R
 import com.nightread.app.data.AutoSyncStatusEvent
 import com.nightread.app.data.CloudProgressSyncHelper
-import com.nightread.app.data.DuplicateGroup
 import com.nightread.app.data.KaraDavManager
 import com.nightread.app.data.PositionHistoryManager
 import com.nightread.app.data.SyncBackendFactory
 import com.nightread.app.data.SyncCancellationManager
-import com.nightread.app.data.SyncErrorHandler
-import com.nightread.app.data.SyncNetworkChecker
 import com.nightread.app.data.SyncOutboxManager
 import com.nightread.app.data.SyncProvider
 import com.nightread.app.data.SyncSettingsManager
@@ -46,7 +41,6 @@ import com.nightread.app.data.YandexDiskManager
 import com.nightread.app.data.YandexSyncState
 import com.nightread.app.service.SyncWorker
 import com.nightread.app.ui.theme.MyApplicationTheme
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -177,7 +171,10 @@ class YandexSyncFragment : Fragment() {
         bindViews(view)
         setupComposeAnimation()
         pendingConflictsCardHelper.setup(view.context, txtLastSync) {
-            openPendingConflictsResolver()
+            SyncConflictsAndOutboxDialogs.openPendingConflictsResolver(
+                fragment = this,
+                onPendingCountChanged = { pendingConflictsCardHelper.updateCount(it) }
+            )
         }
         selectedProvider = SyncSettingsManager.getSelectedProvider(requireContext())
         setupControls(view)
@@ -277,12 +274,15 @@ class YandexSyncFragment : Fragment() {
             SyncSettingsManager.setAutoProgressPushEnabled(requireContext(), isChecked)
         }
         layoutAutoSyncStatus.setOnClickListener {
-            showOutboxQueueDialog()
+            SyncConflictsAndOutboxDialogs.showOutboxQueueDialog(
+                fragment = this,
+                setActiveDialog = { activeDialog = it },
+                dismissActiveDialog = { activeDialog?.dismiss() },
+                onQueueChanged = { updateAutoSyncStatusUi(SyncSettingsManager.autoSyncStatusFlow.value) }
+            )
         }
 
-        btnMenu.setOnClickListener {
-            (activity as? MainActivity)?.openDrawer()
-        }
+        btnMenu.setOnClickListener { (activity as? MainActivity)?.openDrawer() }
 
         btnProviderYandex.setOnClickListener {
             selectedProvider = SyncProvider.YANDEX_DISK
@@ -297,8 +297,7 @@ class YandexSyncFragment : Fragment() {
         }
 
         btnConnect.setOnClickListener {
-            val intent = Intent(requireContext(), YandexAuthActivity::class.java)
-            authLauncher.launch(intent)
+            authLauncher.launch(Intent(requireContext(), YandexAuthActivity::class.java))
         }
 
         btnDisconnect.setOnClickListener {
@@ -307,12 +306,14 @@ class YandexSyncFragment : Fragment() {
             updateUi()
         }
 
-        btnKaraDavConfigure.setOnClickListener {
-            showKaraDavConfigDialog()
-        }
+        btnKaraDavConfigure.setOnClickListener { showKaraDavConfigDialog() }
 
         btnKaraDavTest.setOnClickListener {
-            testSavedKaraDavConnection()
+            KaraDavConfigDialogHelper.testSavedKaraDavConnection(
+                fragment = this,
+                btnKaraDavTest = btnKaraDavTest,
+                onOpenConfig = { showKaraDavConfigDialog() }
+            )
         }
 
         btnKaraDavDisconnect.setOnClickListener {
@@ -323,14 +324,22 @@ class YandexSyncFragment : Fragment() {
 
         btnSelectFolder.setOnClickListener {
             when (selectedProvider) {
-                SyncProvider.KARADAV -> showKaraDavFolderDialog()
-                SyncProvider.YANDEX_DISK -> showYandexFolderSelectionDialog()
+                SyncProvider.KARADAV -> SyncFolderAndResultDialogs.showKaraDavFolderDialog(
+                    fragment = this,
+                    setActiveDialog = { activeDialog = it },
+                    dismissActiveDialog = { activeDialog?.dismiss() },
+                    onFolderSelected = { updateUi() }
+                )
+                SyncProvider.YANDEX_DISK -> SyncFolderAndResultDialogs.showYandexFolderSelectionDialog(
+                    fragment = this,
+                    setActiveDialog = { activeDialog = it },
+                    dismissActiveDialog = { activeDialog?.dismiss() },
+                    onFolderSelected = { updateUi() }
+                )
             }
         }
 
-        btnSelectLocalFolder.setOnClickListener {
-            selectLocalFolderLauncher.launch(null)
-        }
+        btnSelectLocalFolder.setOnClickListener { selectLocalFolderLauncher.launch(null) }
 
         btnSyncNow.setOnClickListener {
             if (YandexSyncState.state.value.isRunning) {
@@ -340,13 +349,8 @@ class YandexSyncFragment : Fragment() {
             }
         }
 
-        btnSyncBoth.setOnClickListener {
-            startSyncWithPermissionsCheck(SyncWorker.PROVIDER_ALL)
-        }
-
-        btnCancelSync.setOnClickListener {
-            cancelForegroundSync()
-        }
+        btnSyncBoth.setOnClickListener { startSyncWithPermissionsCheck(SyncWorker.PROVIDER_ALL) }
+        btnCancelSync.setOnClickListener { cancelForegroundSync() }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -426,7 +430,21 @@ class YandexSyncFragment : Fragment() {
         when (selectedProvider) {
             SyncProvider.YANDEX_DISK -> {
                 cardConnection.visibility = View.VISIBLE
-                updateYandexCardUi(ctx, yandexAuthorized)
+                SyncYandexCardBinder.renderYandexCard(
+                    fragment = this,
+                    ctx = ctx,
+                    authorized = yandexAuthorized,
+                    statusValue = statusValue,
+                    btnConnect = btnConnect,
+                    btnDisconnect = btnDisconnect,
+                    layoutStorage = layoutStorage,
+                    txtUsername = txtUsername,
+                    txtStorage = txtStorage,
+                    progressStorage = progressStorage,
+                    currentJob = yandexInfoJob,
+                    onJobChanged = { yandexInfoJob = it },
+                    onSessionExpired = { updateUi() }
+                )
             }
             SyncProvider.KARADAV -> {
                 cardKaraDavConnection.visibility = View.VISIBLE
@@ -444,117 +462,26 @@ class YandexSyncFragment : Fragment() {
             }
         }
 
-        val activeConfigured = when (selectedProvider) {
-            SyncProvider.YANDEX_DISK -> yandexAuthorized
-            SyncProvider.KARADAV -> karaDavConfigured
-        }
-        val isRunning = YandexSyncState.state.value.isRunning
-
-        if (activeConfigured || isRunning) {
-            cardSync.visibility = View.VISIBLE
-            when (selectedProvider) {
-                SyncProvider.KARADAV -> {
-                    txtSyncParamsDesc.text = getString(R.string.sync_karadav_params_desc)
-                    txtSyncFolder.text = getString(R.string.sync_folder_prefix, KaraDavManager.getSyncFolder(ctx))
-                    if (!isRunning) {
-                        btnSyncNow.text = getString(R.string.sync_btn_sync_karadav)
-                    }
-                }
-                SyncProvider.YANDEX_DISK -> {
-                    txtSyncParamsDesc.text = getString(R.string.sync_params_desc)
-                    txtSyncFolder.text = getString(R.string.sync_folder_prefix, YandexDiskManager.getSyncFolder(ctx))
-                    if (!isRunning) {
-                        btnSyncNow.text = getString(R.string.sync_btn_sync_yandex)
-                    }
-                }
+        SyncYandexCardBinder.renderSyncActionCard(
+            fragment = this,
+            ctx = ctx,
+            selectedProvider = selectedProvider,
+            yandexAuthorized = yandexAuthorized,
+            karaDavConfigured = karaDavConfigured,
+            isRunning = YandexSyncState.state.value.isRunning,
+            cardSync = cardSync,
+            layoutSyncProgress = layoutSyncProgress,
+            txtSyncParamsDesc = txtSyncParamsDesc,
+            txtSyncFolder = txtSyncFolder,
+            btnSyncNow = btnSyncNow,
+            btnSyncBoth = btnSyncBoth,
+            txtLastSync = txtLastSync,
+            onConflictsCountUpdated = {
+                pendingConflictsCardHelper.updateCount(PositionHistoryManager.refreshPendingConflictsCount(ctx))
             }
-
-            val configuredCount = listOf(yandexAuthorized, karaDavConfigured).count { it }
-            btnSyncBoth.visibility = if (configuredCount >= 2 && !isRunning) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
-
-            SyncProgressAndStatusBinder.renderLastSyncTime(ctx, selectedProvider, txtLastSync)
-            pendingConflictsCardHelper.updateCount(PositionHistoryManager.refreshPendingConflictsCount(ctx))
-        } else {
-            cardSync.visibility = View.GONE
-            layoutSyncProgress.visibility = View.GONE
-        }
+        )
 
         updateLocalFolderDisplay()
-    }
-
-    private fun updateYandexCardUi(ctx: Context, authorized: Boolean) {
-        if (authorized) {
-            statusValue.text = getString(R.string.sync_status_connected)
-            statusValue.setTextColor(Color.parseColor("#E5C07B"))
-            btnConnect.visibility = View.GONE
-            btnDisconnect.visibility = View.VISIBLE
-            layoutStorage.visibility = View.VISIBLE
-            txtUsername.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
-            txtStorage.visibility = View.VISIBLE
-            progressStorage.visibility = View.VISIBLE
-
-            yandexInfoJob?.cancel()
-            yandexInfoJob = viewLifecycleOwner.lifecycleScope.launch {
-                try {
-                    val info = YandexDiskManager.getDiskInfo(ctx)
-                    if (!isAdded) return@launch
-                    statusValue.text = getString(R.string.sync_status_connected)
-                    statusValue.setTextColor(Color.parseColor("#E5C07B"))
-                    txtUsername.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
-                    txtStorage.visibility = View.VISIBLE
-                    progressStorage.visibility = View.VISIBLE
-
-                    val userName = info.user?.displayName ?: info.user?.login ?: getString(R.string.unknown_title)
-                    txtUsername.text = getString(R.string.sync_user_prefix, userName)
-
-                    val usedStr = Formatter.formatFileSize(ctx, info.usedSpace)
-                    val totalStr = Formatter.formatFileSize(ctx, info.totalSpace)
-                    txtStorage.text = getString(R.string.sync_storage_format, usedStr, totalStr)
-
-                    val percent = if (info.totalSpace > 0) {
-                        ((info.usedSpace.toDouble() / info.totalSpace) * 100).toInt()
-                    } else {
-                        0
-                    }
-                    progressStorage.progress = percent
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e("SYNC_FRAGMENT_ERROR", "Error loading disk info in updateUi", e)
-                    if (!isAdded) return@launch
-                    if (!YandexDiskManager.isAuthorized(ctx)) {
-                        CustomToast.show(ctx, "Сессия Яндекс Диска истекла, войдите заново")
-                        updateUi()
-                        return@launch
-                    }
-                    statusValue.text = "Нет связи"
-                    statusValue.setTextColor(Color.parseColor("#EF5350"))
-                    val friendly = SyncErrorHandler.getUserFriendlyMessage(e)
-                    val vpnActive = SyncNetworkChecker(ctx).isVpnActive()
-                    val vpnSuffix = if (vpnActive && !friendly.contains("VPN", ignoreCase = true)) {
-                        "\nВозможно, мешает активный VPN."
-                    } else {
-                        ""
-                    }
-                    txtUsername.text = "Ошибка: $friendly$vpnSuffix"
-                    txtUsername.setTextColor(Color.parseColor("#EF5350"))
-                    txtStorage.visibility = View.GONE
-                    progressStorage.visibility = View.GONE
-                }
-            }
-        } else {
-            yandexInfoJob?.cancel()
-            yandexInfoJob = null
-            statusValue.text = getString(R.string.sync_status_not_authorized)
-            statusValue.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
-            btnConnect.visibility = View.VISIBLE
-            btnDisconnect.visibility = View.GONE
-            layoutStorage.visibility = View.GONE
-        }
     }
 
     private fun showKaraDavConfigDialog() {
@@ -566,21 +493,13 @@ class YandexSyncFragment : Fragment() {
         )
     }
 
-    private fun testSavedKaraDavConnection() {
-        KaraDavConfigDialogHelper.testSavedKaraDavConnection(
-            fragment = this,
-            btnKaraDavTest = btnKaraDavTest,
-            onOpenConfig = { showKaraDavConfigDialog() }
-        )
-    }
-
     private fun startSyncWithPermissionsCheck(providerMode: String) {
         pendingSyncMode = providerMode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(
                     requireContext(),
                     android.Manifest.permission.POST_NOTIFICATIONS
-                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) == PackageManager.PERMISSION_GRANTED
             ) {
                 startForegroundSync(providerMode)
             } else {
@@ -623,15 +542,6 @@ class YandexSyncFragment : Fragment() {
         )
     }
 
-    private fun showOutboxQueueDialog() {
-        SyncConflictsAndOutboxDialogs.showOutboxQueueDialog(
-            fragment = this,
-            setActiveDialog = { activeDialog = it },
-            dismissActiveDialog = { activeDialog?.dismiss() },
-            onQueueChanged = { updateAutoSyncStatusUi(SyncSettingsManager.autoSyncStatusFlow.value) }
-        )
-    }
-
     private fun setControlsEnabled(enabled: Boolean) {
         btnSelectFolder.isEnabled = enabled
         btnSelectLocalFolder.isEnabled = enabled
@@ -668,13 +578,17 @@ class YandexSyncFragment : Fragment() {
                 if (!state.duplicatesToResolve.isNullOrEmpty()) {
                     if (!duplicatesDialogShowing) {
                         duplicatesDialogShowing = true
-                        showDuplicatesResolutionDialog(state.duplicatesToResolve)
+                        SyncConflictsAndOutboxDialogs.showDuplicatesResolutionDialog(
+                            fragment = this@YandexSyncFragment,
+                            getDuplicatesDialog = { duplicatesDialog },
+                            setDuplicatesDialog = { duplicatesDialog = it },
+                            setDuplicatesDialogShowing = { duplicatesDialogShowing = it },
+                            groups = state.duplicatesToResolve
+                        )
                     }
-                } else {
-                    if (duplicatesDialogShowing) {
-                        duplicatesDialog?.dismiss()
-                        duplicatesDialogShowing = false
-                    }
+                } else if (duplicatesDialogShowing) {
+                    duplicatesDialog?.dismiss()
+                    duplicatesDialogShowing = false
                 }
 
                 if (state.isRunning) {
@@ -702,7 +616,14 @@ class YandexSyncFragment : Fragment() {
                 } else {
                     if (state.finished) {
                         if (state.success) {
-                            showSyncCompleteDialog(ctx, state)
+                            SyncFolderAndResultDialogs.showSyncCompleteDialog(
+                                fragment = this@YandexSyncFragment,
+                                getActiveDialog = { activeDialog },
+                                setActiveDialog = { activeDialog = it },
+                                dismissActiveDialog = { activeDialog?.dismiss() },
+                                ctx = ctx,
+                                state = state
+                            )
                         } else {
                             val errorMsg = state.error ?: "Неизвестная ошибка во время синхронизации."
                             if (errorMsg != "Синхронизация отменена") {
@@ -726,23 +647,6 @@ class YandexSyncFragment : Fragment() {
         }
     }
 
-    private fun openPendingConflictsResolver() {
-        SyncConflictsAndOutboxDialogs.openPendingConflictsResolver(
-            fragment = this,
-            onPendingCountChanged = { pendingConflictsCardHelper.updateCount(it) }
-        )
-    }
-
-    private fun showDuplicatesResolutionDialog(groups: List<DuplicateGroup>) {
-        SyncConflictsAndOutboxDialogs.showDuplicatesResolutionDialog(
-            fragment = this,
-            getDuplicatesDialog = { duplicatesDialog },
-            setDuplicatesDialog = { duplicatesDialog = it },
-            setDuplicatesDialogShowing = { duplicatesDialogShowing = it },
-            groups = groups
-        )
-    }
-
     override fun onDestroyView() {
         super.onDestroyView()
         progressPullJob?.cancel()
@@ -753,35 +657,6 @@ class YandexSyncFragment : Fragment() {
         duplicatesDialog = null
         activeDialog?.dismiss()
         activeDialog = null
-    }
-
-    private fun showSyncCompleteDialog(ctx: Context, state: YandexSyncState) {
-        SyncFolderAndResultDialogs.showSyncCompleteDialog(
-            fragment = this,
-            getActiveDialog = { activeDialog },
-            setActiveDialog = { activeDialog = it },
-            dismissActiveDialog = { activeDialog?.dismiss() },
-            ctx = ctx,
-            state = state
-        )
-    }
-
-    private fun showYandexFolderSelectionDialog() {
-        SyncFolderAndResultDialogs.showYandexFolderSelectionDialog(
-            fragment = this,
-            setActiveDialog = { activeDialog = it },
-            dismissActiveDialog = { activeDialog?.dismiss() },
-            onFolderSelected = { updateUi() }
-        )
-    }
-
-    private fun showKaraDavFolderDialog() {
-        SyncFolderAndResultDialogs.showKaraDavFolderDialog(
-            fragment = this,
-            setActiveDialog = { activeDialog = it },
-            dismissActiveDialog = { activeDialog?.dismiss() },
-            onFolderSelected = { updateUi() }
-        )
     }
 
     private fun updateLocalFolderDisplay() {
