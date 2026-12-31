@@ -8,15 +8,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nightread.app.data.AppDatabase
 import com.nightread.app.data.BookDao
-import com.nightread.app.data.BookDeduplicator
 import com.nightread.app.data.BookEntity
-import com.nightread.app.data.BookMetadataSyncStore
 import com.nightread.app.data.BookReadingStatus
 import com.nightread.app.data.BookRecommendationEngine
-import com.nightread.app.data.BookShelvesHelper
-import com.nightread.app.data.LibraryFlagsSyncStore
 import com.nightread.app.data.RecommendationSignalStore
-import com.nightread.app.data.SafeProgressManager
 import com.nightread.app.data.SettingsManager
 import com.nightread.app.scanner.LibraryScanner
 import com.nightread.app.scanner.ScannerPreferences
@@ -37,7 +32,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class BookViewModel(application: Application) : AndroidViewModel(application) {
     private val database: AppDatabase by lazy { AppDatabase.getDatabase(application) }
@@ -188,150 +182,14 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         context.startActivity(intent)
     }
 
-    private fun sanitizeBookExtension(displayName: String): String {
-        val lower = displayName.trim().lowercase()
-        return when {
-            lower.endsWith(".fb2.zip") -> "fb2.zip"
-            lower.endsWith(".fb3.zip") -> "fb3.zip"
-            lower.contains(".") -> {
-                val raw = lower.substringAfterLast(".").replace(Regex("[^a-z0-9]"), "")
-                if (raw.isNotEmpty() && raw.length <= 8) raw else "fb2"
-            }
-            else -> "fb2"
-        }
-    }
-
-    private fun cleanBookTitleFromName(displayName: String): String {
-        val trimmed = displayName.trim()
-        return when {
-            trimmed.lowercase().endsWith(".fb2.zip") -> trimmed.dropLast(8)
-            trimmed.lowercase().endsWith(".fb3.zip") -> trimmed.dropLast(8)
-            trimmed.contains(".") -> trimmed.substringBeforeLast(".")
-            else -> trimmed
-        }.ifBlank { "Импортированная книга" }
-    }
-
     fun importBooksFromUris(uris: List<Uri>, context: Context, callback: ((Int, Int) -> Unit)? = null) {
         val appContext = context.applicationContext
         viewModelScope.launch(Dispatchers.IO) {
-            var successCount = 0
-            val total = uris.size
-            val contentResolver = appContext.contentResolver
-            val booksDir = File(appContext.filesDir, "books").apply { if (!exists()) mkdirs() }
-            val scanner = LibraryScanner.getInstance(appContext, bookDao)
-            val dedupIndex = com.nightread.app.data.BookDeduplicationIndex(
-                try { bookDao.getAllBooksSync() } catch (_: Throwable) { emptyList() }
+            val (successCount, total) = BookImportHelper.importBooksFromUris(
+                appContext = appContext,
+                database = database,
+                uris = uris
             )
-
-            for (uri in uris) {
-                var tempFile: File? = null
-                try {
-                    var displayName = "imported_book"
-                    try {
-                        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                                if (nameIdx >= 0) {
-                                    val name = cursor.getString(nameIdx)
-                                    if (!name.isNullOrBlank()) {
-                                        displayName = name
-                                    }
-                                }
-                            }
-                        }
-                    } catch (e: Throwable) {
-                        Log.w("BookViewModel", "Could not get display name from URI", e)
-                    }
-
-                    val ext = sanitizeBookExtension(displayName)
-                    if (ext == "txt") {
-                        Log.d("BookViewModel", "Skipping unsupported .txt file: $displayName")
-                        continue
-                    }
-
-                    tempFile = File.createTempFile("import_", ".$ext", appContext.cacheDir)
-                    val inputStream = contentResolver.openInputStream(uri)
-                    if (inputStream != null) {
-                        inputStream.use { input ->
-                            tempFile.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                    } else {
-                        tempFile.delete()
-                        continue
-                    }
-
-                    val parsedBook = scanner.processSingleFile(tempFile)
-                    if (parsedBook == null) {
-                        Log.w("BookViewModel", "Skipping unsupported or bookless file: $displayName")
-                        tempFile.delete()
-                        tempFile = null
-                        continue
-                    }
-
-                    val bookTitle = if (parsedBook.title.isBlank() || parsedBook.title.startsWith("import_")) {
-                        cleanBookTitleFromName(displayName)
-                    } else {
-                        parsedBook.title
-                    }
-
-                    val candidateBook = parsedBook.copy(
-                        title = bookTitle,
-                        filePath = displayName
-                    )
-                    val duplicateMatch = dedupIndex.findDuplicate(candidateBook)
-                    if (duplicateMatch != null) {
-                        val existingPath = duplicateMatch.existing.filePath
-                        val existingFileExists = !existingPath.isNullOrBlank() && File(existingPath).exists()
-                        if (existingFileExists) {
-                            val merged = BookDeduplicator.mergeDuplicate(
-                                duplicateMatch.existing,
-                                candidateBook.copy(filePath = existingPath)
-                            )
-                            if (merged != duplicateMatch.existing) {
-                                bookDao.updateBook(merged)
-                                dedupIndex.addOrUpdate(merged)
-                            }
-                            tempFile.delete()
-                            tempFile = null
-                            Log.d("BookViewModel", "Skipped duplicate URI import (${duplicateMatch.reason}): $bookTitle")
-                            continue
-                        }
-                    }
-
-                    val permanentFile = File(booksDir, "${parsedBook.sha1}.$ext")
-                    try {
-                        tempFile.copyTo(permanentFile, overwrite = true)
-                        tempFile.delete()
-                    } catch (e: Throwable) {
-                        tempFile.renameTo(permanentFile)
-                    }
-                    tempFile = null
-
-                    val finalBook = parsedBook.copy(
-                        filePath = permanentFile.absolutePath,
-                        title = bookTitle
-                    )
-                    runCatching { database.deletedBookDao().deleteBySha1s(listOf(finalBook.sha1)) }
-                    if (duplicateMatch != null) {
-                        val merged = BookDeduplicator.mergeDuplicate(duplicateMatch.existing, finalBook)
-                        bookDao.updateBook(merged)
-                        dedupIndex.addOrUpdate(merged)
-                        successCount++
-                    } else {
-                        bookDao.insertBook(finalBook)
-                        dedupIndex.addOrUpdate(finalBook)
-                        successCount++
-                    }
-                } catch (e: CancellationException) {
-                    try { tempFile?.delete() } catch (_: Throwable) {}
-                    throw e
-                } catch (e: Throwable) {
-                    Log.e("BookViewModel", "Error importing single URI: $uri", e)
-                    try { tempFile?.delete() } catch (_: Throwable) {}
-                }
-            }
             withContext(Dispatchers.Main) {
                 callback?.invoke(successCount, total)
             }
@@ -387,51 +245,18 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val updatedList = ArrayList<BookEntity>(books.size)
-            val tagsChangedSha1s = ArrayList<String>(books.size)
-            for (book in books.distinctBy { it.sha1 }) {
-                var nextTags = book.tags
-                for (shelf in shelvesToRemove) {
-                    nextTags = BookShelvesHelper.removeShelf(nextTags, shelf)
-                }
-                for (shelf in shelvesToAdd) {
-                    nextTags = BookShelvesHelper.addShelf(nextTags, shelf)
-                }
-                val nextFav = favoriteOverride ?: book.isFavorite
-                val nextWant = wantToReadOverride ?: book.isWantToRead
-                if (nextTags != book.tags) {
-                    tagsChangedSha1s.add(book.sha1)
-                }
-                if (nextTags != book.tags || nextFav != book.isFavorite || nextWant != book.isWantToRead) {
-                    updatedList.add(
-                        book.copy(
-                            tags = nextTags,
-                            isFavorite = nextFav,
-                            isWantToRead = nextWant
-                        )
-                    )
-                }
-            }
-            if (updatedList.isNotEmpty()) {
-                updatedList.chunked(200).forEach { chunk ->
-                    bookDao.updateBooks(chunk)
-                }
-                if (favoriteOverride != null || wantToReadOverride != null) {
-                    LibraryFlagsSyncStore.recordBatchFlagChanges(
-                        getApplication(),
-                        updatedList.map { it.sha1 }
-                    )
-                }
-                if (tagsChangedSha1s.isNotEmpty()) {
-                    BookMetadataSyncStore.recordBatchTagsChanges(
-                        getApplication(),
-                        tagsChangedSha1s
-                    )
-                }
-            }
+            val updatedCount = BookBatchOperationsHelper.applyShelfUpdates(
+                appContext = getApplication(),
+                bookDao = bookDao,
+                books = books,
+                shelvesToAdd = shelvesToAdd,
+                shelvesToRemove = shelvesToRemove,
+                favoriteOverride = favoriteOverride,
+                wantToReadOverride = wantToReadOverride
+            )
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
-                    onComplete(updatedList.size)
+                    onComplete(updatedCount)
                 }
             }
         }
@@ -448,18 +273,15 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
         val targetState = !unique.all { it.isFavorite }
         viewModelScope.launch(Dispatchers.IO) {
-            val changed = unique.filter { it.isFavorite != targetState }
-                .map { it.copy(isFavorite = targetState) }
-            if (changed.isNotEmpty()) {
-                changed.chunked(200).forEach { bookDao.updateBooks(it) }
-                LibraryFlagsSyncStore.recordBatchFlagChanges(
-                    getApplication(),
-                    changed.map { it.sha1 }
-                )
-            }
+            val changedCount = BookBatchOperationsHelper.toggleFavorite(
+                appContext = getApplication(),
+                bookDao = bookDao,
+                unique = unique,
+                targetState = targetState
+            )
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
-                    onComplete(targetState, changed.size)
+                    onComplete(targetState, changedCount)
                 }
             }
         }
@@ -476,18 +298,15 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
         val targetState = !unique.all { it.isWantToRead }
         viewModelScope.launch(Dispatchers.IO) {
-            val changed = unique.filter { it.isWantToRead != targetState }
-                .map { it.copy(isWantToRead = targetState) }
-            if (changed.isNotEmpty()) {
-                changed.chunked(200).forEach { bookDao.updateBooks(it) }
-                LibraryFlagsSyncStore.recordBatchFlagChanges(
-                    getApplication(),
-                    changed.map { it.sha1 }
-                )
-            }
+            val changedCount = BookBatchOperationsHelper.toggleWantToRead(
+                appContext = getApplication(),
+                bookDao = bookDao,
+                unique = unique,
+                targetState = targetState
+            )
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
-                    onComplete(targetState, changed.size)
+                    onComplete(targetState, changedCount)
                 }
             }
         }
@@ -505,84 +324,15 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
         }
         val appContext = getApplication<Application>().applicationContext
         viewModelScope.launch(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
-            val spEditor = appContext.getSharedPreferences(SettingsManager.PREFS_NAME, Context.MODE_PRIVATE).edit()
-            val safeMgr = runCatching { SafeProgressManager.getInstance(appContext) }.getOrNull()
-            val updatedList = ArrayList<BookEntity>(unique.size)
-
-            for (book in unique) {
-                val currentCat = BookReadingStatus.getCategory(book)
-                if (currentCat == target) continue
-                val updated = when (target) {
-                    BookReadingStatus.ReadingCategory.UNREAD -> {
-                        spEditor
-                            .remove("book_page_${book.sha1}")
-                            .remove(SettingsManager.bookCharOffsetKey(book.sha1))
-                            .remove("book_last_timestamp_${book.sha1}")
-                        runCatching { safeMgr?.clearProgress(book.sha1) }
-                        book.copy(
-                            currentProgressChar = 0,
-                            currentPageIndex = 0,
-                            lastReadTime = 0L
-                        )
-                    }
-                    BookReadingStatus.ReadingCategory.READING -> {
-                        val safeTotal = maxOf(book.totalCharacters, 1000)
-                        val newChar = if (currentCat == BookReadingStatus.ReadingCategory.FINISHED) {
-                            (safeTotal / 2).coerceAtLeast(1)
-                        } else {
-                            maxOf(book.currentProgressChar, 1)
-                        }
-                        spEditor
-                            .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                            .putInt(SettingsManager.bookCharOffsetKey(book.sha1), newChar)
-                            .putLong("book_last_timestamp_${book.sha1}", now)
-                        runCatching {
-                            safeMgr?.saveProgressWithTimestamp(
-                                bookId = book.sha1,
-                                pageIndex = book.currentPageIndex,
-                                totalPages = 0,
-                                textOffset = newChar,
-                                timestamp = now
-                            )
-                        }
-                        book.copy(
-                            totalCharacters = safeTotal,
-                            currentProgressChar = newChar,
-                            lastReadTime = now
-                        )
-                    }
-                    BookReadingStatus.ReadingCategory.FINISHED -> {
-                        val safeTotal = maxOf(book.totalCharacters, 1000)
-                        spEditor
-                            .putInt("book_page_${book.sha1}", book.currentPageIndex)
-                            .putInt(SettingsManager.bookCharOffsetKey(book.sha1), safeTotal)
-                            .putLong("book_last_timestamp_${book.sha1}", now)
-                        runCatching {
-                            safeMgr?.saveProgressWithTimestamp(
-                                bookId = book.sha1,
-                                pageIndex = book.currentPageIndex,
-                                totalPages = 0,
-                                textOffset = safeTotal,
-                                timestamp = now
-                            )
-                        }
-                        book.copy(
-                            totalCharacters = safeTotal,
-                            currentProgressChar = safeTotal,
-                            lastReadTime = now
-                        )
-                    }
-                }
-                updatedList.add(updated)
-            }
-            spEditor.apply()
-            if (updatedList.isNotEmpty()) {
-                updatedList.chunked(200).forEach { bookDao.updateBooks(it) }
-            }
+            val updatedCount = BookBatchOperationsHelper.setReadingStatus(
+                appContext = appContext,
+                bookDao = bookDao,
+                unique = unique,
+                target = target
+            )
             if (onComplete != null) {
                 withContext(Dispatchers.Main) {
-                    onComplete(updatedList.size)
+                    onComplete(updatedCount)
                 }
             }
         }
@@ -591,109 +341,13 @@ class BookViewModel(application: Application) : AndroidViewModel(application) {
     fun importBookFromUri(uri: Uri, context: Context, callback: ((Boolean, String) -> Unit)? = null) {
         val appContext = context.applicationContext
         viewModelScope.launch(Dispatchers.IO) {
-            var tempFile: File? = null
-            try {
-                val contentResolver = appContext.contentResolver
-                val booksDir = File(appContext.filesDir, "books").apply { if (!exists()) mkdirs() }
-                
-                var displayName = "imported_book"
-                try {
-                    contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                            if (nameIdx >= 0) {
-                                val name = cursor.getString(nameIdx)
-                                if (!name.isNullOrBlank()) {
-                                    displayName = name
-                                }
-                            }
-                        }
-                    }
-                } catch (e: Throwable) {
-                    Log.w("BookViewModel", "Could not get display name from URI", e)
-                }
-
-                val ext = sanitizeBookExtension(displayName)
-                if (ext == "txt") {
-                    withContext(Dispatchers.Main) { callback?.invoke(false, "Формат TXT не поддерживается библиотекой") }
-                    return@launch
-                }
-
-                tempFile = File.createTempFile("import_", ".$ext", appContext.cacheDir)
-                contentResolver.openInputStream(uri)?.use { input ->
-                    tempFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: throw java.io.IOException("Cannot open input stream for URI: $uri")
-
-                val scanner = LibraryScanner.getInstance(appContext, bookDao)
-                val parsedBook = scanner.processSingleFile(tempFile)
-                if (parsedBook == null) {
-                    tempFile.delete()
-                    tempFile = null
-                    withContext(Dispatchers.Main) { callback?.invoke(false, "Файл не содержит поддерживаемую книгу (FB2, EPUB, FB3, MOBI)") }
-                    return@launch
-                }
-
-                val bookTitle = if (parsedBook.title.isBlank() || parsedBook.title.startsWith("import_")) {
-                    cleanBookTitleFromName(displayName)
-                } else {
-                    parsedBook.title
-                }
-
-                val candidateBook = parsedBook.copy(
-                    title = bookTitle,
-                    filePath = displayName
-                )
-                val existingBooks = try { bookDao.getAllBooksSync() } catch (_: Throwable) { emptyList() }
-                val duplicateMatch = BookDeduplicator.findDuplicate(candidateBook, existingBooks)
-                if (duplicateMatch != null) {
-                    val existingPath = duplicateMatch.existing.filePath
-                    val existingFileExists = !existingPath.isNullOrBlank() && File(existingPath).exists()
-                    if (existingFileExists) {
-                        val merged = BookDeduplicator.mergeDuplicate(
-                            duplicateMatch.existing,
-                            candidateBook.copy(filePath = existingPath)
-                        )
-                        if (merged != duplicateMatch.existing) {
-                            bookDao.updateBook(merged)
-                        }
-                        tempFile.delete()
-                        tempFile = null
-                        withContext(Dispatchers.Main) { callback?.invoke(false, "Книга уже есть в библиотеке") }
-                        return@launch
-                    }
-                }
-
-                val permanentFile = File(booksDir, "${parsedBook.sha1}.$ext")
-                try {
-                    tempFile.copyTo(permanentFile, overwrite = true)
-                    tempFile.delete()
-                } catch (e: Throwable) {
-                    tempFile.renameTo(permanentFile)
-                }
-                tempFile = null
-
-                val finalBook = parsedBook.copy(
-                    filePath = permanentFile.absolutePath,
-                    title = bookTitle
-                )
-                runCatching { database.deletedBookDao().deleteBySha1s(listOf(finalBook.sha1)) }
-                val isNew = bookDao.importOrUpdateBookReturningIsNew(finalBook)
-                withContext(Dispatchers.Main) {
-                    if (isNew) {
-                        callback?.invoke(true, "Книга успешно добавлена")
-                    } else {
-                        callback?.invoke(true, "Книга обновлена в библиотеке")
-                    }
-                }
-            } catch (e: CancellationException) {
-                try { tempFile?.delete() } catch (_: Throwable) {}
-                throw e
-            } catch (e: Throwable) {
-                Log.e("BookViewModel", "Error importing book from URI", e)
-                try { tempFile?.delete() } catch (_: Throwable) {}
-                withContext(Dispatchers.Main) { callback?.invoke(false, e.localizedMessage ?: "Ошибка импорта") }
+            val (success, message) = BookImportHelper.importBookFromUri(
+                appContext = appContext,
+                database = database,
+                uri = uri
+            )
+            withContext(Dispatchers.Main) {
+                callback?.invoke(success, message)
             }
         }
     }
