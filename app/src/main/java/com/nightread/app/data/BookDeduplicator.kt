@@ -416,9 +416,10 @@ object BookDeduplicator {
         if (book.lastReadTime > 0L) score += 50
         if (book.isFavorite) score += 30
         if (book.isWantToRead) score += 20
-        if (isFileValid(book.filePath)) {
+        val path = book.filePath
+        if (!path.isNullOrBlank() && isFileValid(path)) {
             score += 40
-            val lower = book.filePath!!.lowercase(Locale.ROOT)
+            val lower = path.lowercase(Locale.ROOT)
             if (lower.contains("/books/")) score += 10
         }
         if (isFileValid(book.coverPath)) score += 15

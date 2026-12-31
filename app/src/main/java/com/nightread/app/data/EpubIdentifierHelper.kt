@@ -176,12 +176,13 @@ object EpubIdentifierHelper {
                 opfPath = zipFiles.keys.firstOrNull { it.endsWith(".opf") }
             }
 
-            if (opfPath != null) {
-                val decodedOpf = try { java.net.URLDecoder.decode(opfPath!!, "UTF-8") } catch (e: Exception) { opfPath!! }
+            val resolvedOpfPath = opfPath
+            if (resolvedOpfPath != null) {
+                val decodedOpf = try { java.net.URLDecoder.decode(resolvedOpfPath, "UTF-8") } catch (e: Exception) { resolvedOpfPath }
                 val normalizedOpfPath = cleanZipPath(decodedOpf)
                 val opfDir = if (normalizedOpfPath.contains("/")) normalizedOpfPath.substringBeforeLast("/") else ""
                 opfContent = zipFiles[normalizedOpfPath]?.toString(Charsets.UTF_8)
-                    ?: zipFiles[cleanZipPath(opfPath!!)]?.toString(Charsets.UTF_8)
+                    ?: zipFiles[cleanZipPath(resolvedOpfPath)]?.toString(Charsets.UTF_8)
                     ?: zipFiles.values.firstOrNull { it.isNotEmpty() && (it.size > 50) && String(it.take(100).toByteArray()).contains("<package", ignoreCase = true) }?.toString(Charsets.UTF_8)
 
                 if (opfContent != null) {

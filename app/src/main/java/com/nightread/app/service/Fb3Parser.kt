@@ -162,8 +162,9 @@ object Fb3Parser : BookParser {
                 }
             }
 
-            if (nestedFb3Bytes != null && descriptionXml == null) {
-                return parseBytes(nestedFb3Bytes!!, defaultTitle, extractContent, mediaDir)
+            val nestedBytes = nestedFb3Bytes
+            if (nestedBytes != null && descriptionXml == null) {
+                return parseBytes(nestedBytes, defaultTitle, extractContent, mediaDir)
             }
 
             // Extract metadata from description.xml
@@ -175,8 +176,8 @@ object Fb3Parser : BookParser {
             var language: String? = null
             var coverPathInZip: String? = null
 
-            if (descriptionXml != null) {
-                val desc = descriptionXml!!
+            val desc = descriptionXml
+            if (desc != null) {
 
                 val titleMainMatch = Regex("<title[^>]*>\\s*<main>\\s*([^<]+?)\\s*</main>", RegexOption.IGNORE_CASE).find(desc)
                     ?: Regex("<book-title>\\s*([^<]+?)\\s*</book-title>", RegexOption.IGNORE_CASE).find(desc)
@@ -233,11 +234,12 @@ object Fb3Parser : BookParser {
             }
 
             // Map relationship IDs from body.xml.rels (FB3 <img src="rId..."> -> img/pic.jpg)
-            if (bodyRelsXml != null && mediaUriMap.isNotEmpty()) {
+            val relsXml = bodyRelsXml
+            if (relsXml != null && mediaUriMap.isNotEmpty()) {
                 val relRegex = Regex("""<Relationship\b([^>]+)>""", RegexOption.IGNORE_CASE)
                 val idRegex = Regex("""\bId\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                 val targetRegex = Regex("""\bTarget\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                for (m in relRegex.findAll(bodyRelsXml!!)) {
+                for (m in relRegex.findAll(relsXml)) {
                     val attrs = m.groupValues[1]
                     val relId = idRegex.find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
                     val target = targetRegex.find(attrs)?.groupValues?.get(1)?.trim()?.removePrefix("/")?.lowercase().orEmpty()
@@ -252,8 +254,8 @@ object Fb3Parser : BookParser {
             }
 
             var coverBytes: ByteArray? = null
-            if (!coverPathInZip.isNullOrBlank()) {
-                val key = coverPathInZip!!
+            val key = coverPathInZip
+            if (!key.isNullOrBlank()) {
                 coverBytes = zipEntriesMap[key] ?: zipEntriesMap[key.lowercase()] ?: zipEntriesMap[key.removePrefix("fb3/")]
             }
             if (coverBytes == null) {

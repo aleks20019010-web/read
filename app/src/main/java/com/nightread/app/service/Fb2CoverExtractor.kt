@@ -259,8 +259,9 @@ object Fb2CoverExtractor {
             }
 
             // If we didn't hit an exact coverpage match, use the best fallback image found
-            if (bestFallbackBytes != null) {
-                return NewCoverExtractor.saveCoverBytes(bestFallbackBytes!!, sha1, context)
+            val fallbackBytes = bestFallbackBytes
+            if (fallbackBytes != null) {
+                return NewCoverExtractor.saveCoverBytes(fallbackBytes, sha1, context)
             }
 
             null

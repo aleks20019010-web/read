@@ -126,7 +126,7 @@ object ReadingPositionAnchorHelper {
                 val bestNormIdx = matchIndices.minByOrNull { normIdx ->
                     val rawPos = windowStart + rawIndexMap[normIdx]
                     abs(rawPos - scaledExpected)
-                }!!
+                } ?: continue
                 return (windowStart + rawIndexMap[bestNormIdx]).coerceIn(0, mainText.length)
             }
         }

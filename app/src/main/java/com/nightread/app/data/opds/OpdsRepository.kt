@@ -113,9 +113,10 @@ object OpdsRepository {
                     contentType = resp.header("Content-Type")
                 )
                 val contentLength = body.contentLength()
-                tempFile = File.createTempFile("opds_", ".$resolvedExt", appContext.cacheDir)
+                val outFile = File.createTempFile("opds_", ".$resolvedExt", appContext.cacheDir)
+                tempFile = outFile
                 body.byteStream().use { input ->
-                    tempFile!!.outputStream().use { output ->
+                    outFile.outputStream().use { output ->
                         val buffer = ByteArray(16 * 1024)
                         var bytesReadTotal = 0L
                         var lastPct = -1

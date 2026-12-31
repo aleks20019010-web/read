@@ -66,7 +66,8 @@ object EpubCoverExtractor {
                 targetPath.endsWith(".htm", ignoreCase = true) ||
                 targetPath.endsWith(".svg", ignoreCase = true)
             )) {
-                val htmlPair = allEntries.firstOrNull { (name, _) -> matchesPath(name, targetPath!!) }
+                val htmlTarget = targetPath
+                val htmlPair = allEntries.firstOrNull { (name, _) -> matchesPath(name, htmlTarget) }
                 if (htmlPair != null) {
                     val htmlStr = zf.getInputStream(htmlPair.second).use { readBounded(it, 256 * 1024) }.toString(Charsets.UTF_8)
                     val imgMatch = Regex(
@@ -89,9 +90,10 @@ object EpubCoverExtractor {
 
             // Fast path: if targetPath matches an image entry directly, read ONLY that one entry!
             if (targetPath != null) {
+                val directTarget = targetPath
                 val directMatch = allEntries.firstOrNull { (name, _) ->
                     val ext = name.substringAfterLast(".", "").lowercase()
-                    ext in validExtensions && matchesPath(name, targetPath!!)
+                    ext in validExtensions && matchesPath(name, directTarget)
                 }
                 if (directMatch != null) {
                     val bytes = zf.getInputStream(directMatch.second).use { readBounded(it, 10 * 1024 * 1024) }
@@ -174,13 +176,14 @@ object EpubCoverExtractor {
                 targetPath.endsWith(".htm", ignoreCase = true) ||
                 targetPath.endsWith(".svg", ignoreCase = true)
             )) {
+                val htmlTarget = targetPath
                 val inStream = try { createInputStream()?.buffered() } catch (e: Throwable) { null }
                 if (inStream != null) {
                     ZipInputStream(inStream).use { zip ->
                         var entry = zip.nextEntry
                         while (entry != null) {
                             val name = EpubPathResolver.cleanZipPath(entry.name)
-                            if (!entry.isDirectory && matchesPath(name, targetPath!!)) {
+                            if (!entry.isDirectory && matchesPath(name, htmlTarget)) {
                                 val buffer = ByteArrayOutputStream()
                                 val data = ByteArray(8192)
                                 var nRead: Int
@@ -222,7 +225,8 @@ object EpubCoverExtractor {
                         val ext = name.substringAfterLast(".", "").lowercase()
 
                         if (ext in validExtensions) {
-                            val isTarget = targetPath != null && matchesPath(name, targetPath!!)
+                            val currentTarget = targetPath
+                            val isTarget = currentTarget != null && matchesPath(name, currentTarget)
 
                             val lowerKey = name.lowercase()
                             val filename = lowerKey.substringAfterLast("/")
@@ -287,9 +291,10 @@ object EpubCoverExtractor {
                 }
             }
 
-            if (coverBytes != null && coverBytes!!.isNotEmpty()) {
+            val resolvedBytes = coverBytes
+            if (resolvedBytes != null && resolvedBytes.isNotEmpty()) {
                 // Save to persistent filesDir/covers/ (not cacheDir which Android purges)
-                NewCoverExtractor.saveCoverBytes(coverBytes!!, sha1, context)
+                NewCoverExtractor.saveCoverBytes(resolvedBytes, sha1, context)
             } else {
                 null
             }
