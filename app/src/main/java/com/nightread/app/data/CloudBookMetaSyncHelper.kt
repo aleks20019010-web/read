@@ -4,16 +4,14 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Helper для синхронизации метаданных книг, заметок и закладок с облачным провайдером.
@@ -54,7 +52,7 @@ internal object CloudBookMetaSyncHelper {
         for (book in allBooks) {
             if (book.sha1.isNotBlank()) localBooksBySha1[book.sha1] = book
             if (book.title.isNotBlank()) {
-                localBooksByTitle[book.title.trim().lowercase(java.util.Locale.ROOT)] = book
+                localBooksByTitle[book.title.trim().lowercase(Locale.ROOT)] = book
             }
             val fn = book.filePath?.let { File(it).name } ?: "${book.title}.fb2"
             val sk = SyncKeyHelper.getSyncKey(fn, book.sha1)
@@ -63,7 +61,7 @@ internal object CloudBookMetaSyncHelper {
 
         fun resolveSyncKey(bookId: String, title: String): String {
             val matched = localBooksBySha1[bookId]
-                ?: localBooksByTitle[title.trim().lowercase(java.util.Locale.ROOT)]
+                ?: localBooksByTitle[title.trim().lowercase(Locale.ROOT)]
             val resolvedSha1 = matched?.sha1 ?: bookId
             val effectiveTitle = matched?.title?.ifBlank { title } ?: title
             val fn = matched?.filePath?.let { File(it).name } ?: "${effectiveTitle.ifBlank { "book" }}.fb2"
@@ -73,7 +71,7 @@ internal object CloudBookMetaSyncHelper {
         fun resolveLocalSha1(rawBookId: String, title: String, syncKey: String): String {
             return localBooksBySha1[rawBookId]?.sha1
                 ?: localBooksBySyncKey[syncKey]?.sha1
-                ?: localBooksByTitle[title.trim().lowercase(java.util.Locale.ROOT)]?.sha1
+                ?: localBooksByTitle[title.trim().lowercase(Locale.ROOT)]?.sha1
                 ?: rawBookId
         }
 
@@ -117,146 +115,31 @@ internal object CloudBookMetaSyncHelper {
         val folder = resolvedFolder ?: backend.resolveSyncFolder(context)
         val metaFolder = backend.normalizePath("$folder/Meta")
         val metaAdapter = YandexDiskManager.moshi.adapter(BookMetaBundlePayload::class.java)
+        val backendUnreachable = AtomicBoolean(false)
 
         // One-time legacy migration from sync_notes.json & sync_bookmarks.json when running full sync
-        val legacyNotesByKey = HashMap<String, MutableList<NoteSyncPayload>>()
-        val legacyBookmarksByKey = HashMap<String, MutableList<BookmarkSyncPayload>>()
-        var legacyMigrationAttempted = false
-        var legacyDownloadError = false
-        val backendUnreachable = java.util.concurrent.atomic.AtomicBoolean(false)
-
-        suspend fun downloadTextWithRetry(remotePath: String, label: String): CloudTextResult? {
-            for (attempt in 0..1) {
-                currentCoroutineContext().ensureActive()
-                if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                if (!backend.hasNetworkConnection(context)) {
-                    backendUnreachable.set(true)
-                    return null
-                }
-                val res = try {
-                    kotlinx.coroutines.withTimeoutOrNull(META_STEP_TIMEOUT_MS) {
-                        backend.downloadTextDetailed(context, remotePath)
-                    }
-                } catch (e: CancellationException) {
-                    currentCoroutineContext().ensureActive()
-                    if (SyncCancellationManager.isCancelled()) throw e
-                    if (attempt == 0 && backend.hasNetworkConnection(context)) {
-                        kotlinx.coroutines.delay(500L)
-                        continue
-                    }
-                    return null
-                } catch (e: Exception) {
-                    CloudTextResult.Error(e)
-                }
-                when (res) {
-                    null -> {
-                        if (attempt == 0 && backend.hasNetworkConnection(context)) {
-                            Log.w(TAG, "[${backend.displayName}] Timeout downloading $label; retrying once")
-                            kotlinx.coroutines.delay(500L)
-                            continue
-                        }
-                        return null
-                    }
-                    is CloudTextResult.Error -> {
-                        if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(res.error)) {
-                            backendUnreachable.set(true)
-                            return res
-                        }
-                        if (attempt == 0 && CloudProfileSyncHelper.isTransientTransferError(res.error) && backend.hasNetworkConnection(context)) {
-                            Log.w(TAG, "[${backend.displayName}] Transient error downloading $label (${res.error.message}); retrying once")
-                            kotlinx.coroutines.delay(500L)
-                            continue
-                        }
-                        return res
-                    }
-                    else -> return res
-                }
-            }
-            return null
-        }
-
-        if (targetBookSha1 == null && !SyncSettingsManager.isLegacyMetaMigrated(context, backend.provider, folder)) {
-            legacyMigrationAttempted = true
-            val legacyNotesAdapter = YandexDiskManager.moshi.adapter(SyncNotesBundlePayload::class.java)
-            val legacyNotesRes = downloadTextWithRetry(
-                backend.normalizePath("$folder/sync_notes.json"),
-                "legacy sync_notes.json"
+        val legacyLoadResult = if (targetBookSha1 == null && !SyncSettingsManager.isLegacyMetaMigrated(context, backend.provider, folder)) {
+            CloudBookMetaTransferHelper.loadLegacyMetaIfNeeded(
+                context = context,
+                backend = backend,
+                folder = folder,
+                deletedNoteKeys = deletedNoteKeys,
+                deletedBookmarkKeys = deletedBookmarkKeys,
+                backendUnreachable = backendUnreachable,
+                resolveSyncKey = ::resolveSyncKey
             )
-            when (legacyNotesRes) {
-                null -> {
-                    Log.w(TAG, "[${backend.displayName}] Timeout reading legacy sync_notes.json after retry")
-                    legacyDownloadError = true
-                    if (!backend.hasNetworkConnection(context)) backendUnreachable.set(true)
-                }
-                is CloudTextResult.Found -> {
-                    val items = runCatching { legacyNotesAdapter.fromJson(legacyNotesRes.text)?.notes.orEmpty() }
-                        .getOrElse { emptyList() }
-                    for (item in items) {
-                        val sk = item.syncKey.ifBlank { resolveSyncKey(item.bookId, item.bookTitle) }
-                        if (sk.isBlank()) continue
-                        val uuid = item.syncUuid.ifBlank {
-                            NoteManager.deterministicLegacyUuid(item.bookTitle, item.charOffset, item.selectedText, item.noteText)
-                        }
-                        val delKey = NoteManager.buildSyncKey(item.bookTitle, item.charOffset, item.selectedText, item.noteText)
-                        val converted = item.copy(
-                            syncKey = sk,
-                            syncUuid = uuid,
-                            updatedAt = maxOf(item.updatedAt, item.timestamp),
-                            isDeleted = item.isDeleted || (delKey in deletedNoteKeys)
-                        )
-                        legacyNotesByKey.getOrPut(sk) { mutableListOf() }.add(converted)
-                    }
-                }
-                is CloudTextResult.NotFound -> Unit
-                is CloudTextResult.Error -> {
-                    legacyDownloadError = true
-                    if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(legacyNotesRes.error) || !backend.hasNetworkConnection(context)) {
-                        backendUnreachable.set(true)
-                    }
-                }
-            }
-
-            if (!backendUnreachable.get()) {
-                val legacyBookmarksAdapter = YandexDiskManager.moshi.adapter(SyncBookmarksBundlePayload::class.java)
-                val legacyBookmarksRes = downloadTextWithRetry(
-                    backend.normalizePath("$folder/sync_bookmarks.json"),
-                    "legacy sync_bookmarks.json"
-                )
-                when (legacyBookmarksRes) {
-                    null -> {
-                        Log.w(TAG, "[${backend.displayName}] Timeout reading legacy sync_bookmarks.json after retry")
-                        legacyDownloadError = true
-                        if (!backend.hasNetworkConnection(context)) backendUnreachable.set(true)
-                    }
-                    is CloudTextResult.Found -> {
-                        val items = runCatching { legacyBookmarksAdapter.fromJson(legacyBookmarksRes.text)?.bookmarks.orEmpty() }
-                            .getOrElse { emptyList() }
-                        for (item in items) {
-                            val sk = item.syncKey.ifBlank { resolveSyncKey(item.bookSha1, item.bookTitle) }
-                            if (sk.isBlank()) continue
-                            val uuid = item.syncUuid.ifBlank {
-                                BookmarkSyncManager.deterministicLegacyUuid(item.bookTitle, item.charOffset, item.snippet)
-                            }
-                            val delKey = BookmarkSyncManager.buildSyncKey(item.bookTitle, item.charOffset, item.snippet)
-                            val converted = item.copy(
-                                syncKey = sk,
-                                syncUuid = uuid,
-                                updatedAt = maxOf(item.updatedAt, item.timestamp),
-                                isDeleted = item.isDeleted || (delKey in deletedBookmarkKeys)
-                            )
-                            legacyBookmarksByKey.getOrPut(sk) { mutableListOf() }.add(converted)
-                        }
-                    }
-                    is CloudTextResult.NotFound -> Unit
-                    is CloudTextResult.Error -> {
-                        legacyDownloadError = true
-                        if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(legacyBookmarksRes.error) || !backend.hasNetworkConnection(context)) {
-                            backendUnreachable.set(true)
-                        }
-                    }
-                }
-            }
+        } else {
+            LegacyMetaLoadResult(
+                notesByKey = emptyMap(),
+                bookmarksByKey = emptyMap(),
+                attempted = false,
+                hadError = false
+            )
         }
+        val legacyNotesByKey = legacyLoadResult.notesByKey
+        val legacyBookmarksByKey = legacyLoadResult.bookmarksByKey
+        val legacyMigrationAttempted = legacyLoadResult.attempted
+        val legacyDownloadError = legacyLoadResult.hadError
 
         val dirtyMetaIds = SyncOutboxManager.getDirtyMetaBookIds(context)
         val notesDirtyGlobal = SyncOutboxManager.isNotesDirty(context) && dirtyMetaIds.isEmpty()
@@ -271,58 +154,13 @@ internal object CloudBookMetaSyncHelper {
             val targetKey = resolveSyncKey(targetBookSha1, targetTitle)
             if (targetKey.isNotBlank()) candidateKeys.add(targetKey)
         } else if (!backendUnreachable.get()) {
-            val remoteFiles = run {
-                var resultList: List<ResourceItem>? = null
-                for (attempt in 0..1) {
-                    currentCoroutineContext().ensureActive()
-                    if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                    if (!backend.hasNetworkConnection(context)) {
-                        listFailed = true
-                        backendUnreachable.set(true)
-                        break
-                    }
-                    try {
-                        val fetched = kotlinx.coroutines.withTimeoutOrNull(META_STEP_TIMEOUT_MS) {
-                            backend.listFilesFast(context, metaFolder)
-                        }
-                        if (fetched != null) {
-                            resultList = fetched
-                            break
-                        }
-                        if (attempt == 0 && backend.hasNetworkConnection(context)) {
-                            Log.w(TAG, "[${backend.displayName}] Timeout listing Meta/; retrying once")
-                            kotlinx.coroutines.delay(500L)
-                        } else {
-                            Log.w(TAG, "[${backend.displayName}] Timeout listing Meta/ after retry")
-                            listFailed = true
-                            if (!backend.hasNetworkConnection(context)) backendUnreachable.set(true)
-                        }
-                    } catch (e: CancellationException) {
-                        currentCoroutineContext().ensureActive()
-                        if (SyncCancellationManager.isCancelled()) throw e
-                        listFailed = true
-                        if (!backend.hasNetworkConnection(context)) backendUnreachable.set(true)
-                        break
-                    } catch (e: Exception) {
-                        if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(e)) {
-                            Log.w(TAG, "[${backend.displayName}] Fatal error listing Meta/: ${e.message}")
-                            listFailed = true
-                            backendUnreachable.set(true)
-                            break
-                        }
-                        if (attempt == 0 && CloudProfileSyncHelper.isTransientTransferError(e) && backend.hasNetworkConnection(context)) {
-                            Log.w(TAG, "[${backend.displayName}] Transient error listing Meta/ (${e.message}); retrying once")
-                            kotlinx.coroutines.delay(500L)
-                        } else {
-                            Log.w(TAG, "[${backend.displayName}] Failed listing Meta/: ${e.message}")
-                            listFailed = true
-                            if (!backend.hasNetworkConnection(context)) backendUnreachable.set(true)
-                            break
-                        }
-                    }
-                }
-                resultList ?: emptyList()
-            }
+            val (remoteFiles, failed) = CloudBookMetaTransferHelper.listMetaFilesWithRetry(
+                context = context,
+                backend = backend,
+                metaFolder = metaFolder,
+                backendUnreachable = backendUnreachable
+            )
+            listFailed = failed
             for (item in remoteFiles) {
                 if (item.name.endsWith(".json", ignoreCase = true)) {
                     val key = item.name.removeSuffix(".json")
@@ -388,84 +226,16 @@ internal object CloudBookMetaSyncHelper {
             }
         }
 
-        val downloadedBundles = ConcurrentHashMap<String, BookMetaBundlePayload?>()
-        val downloadErrors = ConcurrentHashMap<String, Boolean>()
-        if (keysToProcess.isNotEmpty()) {
-            val totalMeta = keysToProcess.size
-            val doneCounter = java.util.concurrent.atomic.AtomicInteger(0)
-            val consecutiveMetaDlFailures = java.util.concurrent.atomic.AtomicInteger(0)
-            onProgress?.invoke(0, totalMeta, "Заметки и закладки")
-            val sem = Semaphore(4)
-            coroutineScope {
-                keysToProcess.map { sk ->
-                    async {
-                        sem.withPermit {
-                            currentCoroutineContext().ensureActive()
-                            if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                            if (backendUnreachable.get()) {
-                                downloadErrors[sk] = true
-                                val done = doneCounter.incrementAndGet()
-                                onProgress?.invoke(done, totalMeta, "Пропуск заметок")
-                                return@withPermit
-                            }
-                            val shaFromKey = if (sk.contains("_")) sk.substringAfterLast("_") else sk
-                            if (shaFromKey in deletedSha1s || sk in deletedSha1s) {
-                                val remotePath = backend.normalizePath("$metaFolder/$sk.json")
-                                runCatching { backend.deleteFile(context, remotePath) }
-                                val done = doneCounter.incrementAndGet()
-                                onProgress?.invoke(done, totalMeta, "Удаление заметок")
-                                return@withPermit
-                            }
-                            val remotePath = backend.normalizePath("$metaFolder/$sk.json")
-                            val outcome = downloadTextWithRetry(remotePath, "Meta $sk")
-                            when (outcome) {
-                                null -> {
-                                    val streak = consecutiveMetaDlFailures.incrementAndGet()
-                                    Log.w(TAG, "Timeout downloading Meta $sk on ${backend.displayName} after retry (streak=$streak)")
-                                    downloadErrors[sk] = true
-                                    if (!backend.hasNetworkConnection(context) || streak >= 4) {
-                                        Log.w(TAG, "Aborting remaining meta downloads after $streak consecutive failures")
-                                        backendUnreachable.set(true)
-                                    }
-                                }
-                                is CloudTextResult.Found -> {
-                                    consecutiveMetaDlFailures.set(0)
-                                    if (outcome.text.isBlank()) {
-                                        downloadedBundles[sk] = null
-                                    } else {
-                                        try {
-                                            downloadedBundles[sk] = metaAdapter.fromJson(outcome.text)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            Log.w(TAG, "Corrupt Meta JSON $sk on ${backend.displayName}: ${e.message}")
-                                            downloadErrors[sk] = true
-                                        }
-                                    }
-                                }
-                                is CloudTextResult.NotFound -> {
-                                    consecutiveMetaDlFailures.set(0)
-                                    downloadedBundles[sk] = null
-                                }
-                                is CloudTextResult.Error -> {
-                                    val streak = consecutiveMetaDlFailures.incrementAndGet()
-                                    Log.w(TAG, "Error downloading Meta $sk on ${backend.displayName} (streak=$streak): ${outcome.error.message}")
-                                    downloadErrors[sk] = true
-                                    if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(outcome.error) ||
-                                        !backend.hasNetworkConnection(context) ||
-                                        streak >= 4
-                                    ) {
-                                        backendUnreachable.set(true)
-                                    }
-                                }
-                            }
-                            val done = doneCounter.incrementAndGet()
-                            onProgress?.invoke(done, totalMeta, "Заметки и закладки")
-                        }
-                    }
-                }.awaitAll()
-            }
-        }
+        val (downloadedBundles, downloadErrors) = CloudBookMetaTransferHelper.downloadMetaBundles(
+            context = context,
+            backend = backend,
+            metaFolder = metaFolder,
+            keysToProcess = keysToProcess,
+            deletedSha1s = deletedSha1s,
+            metaAdapter = metaAdapter,
+            backendUnreachable = backendUnreachable,
+            onProgress = onProgress
+        )
 
         val notesToUpsert = mutableListOf<NoteEntity>()
         val bookmarksToUpsert = mutableListOf<BookmarkEntity>()
@@ -473,7 +243,6 @@ internal object CloudBookMetaSyncHelper {
         var uploadedCount = 0
         var ensuredMetaDir = false
         var uploadFailed = false
-
         var consecutiveMetaUploadFailures = 0
 
         for (sk in keysToProcess) {
@@ -493,354 +262,38 @@ internal object CloudBookMetaSyncHelper {
                 continue
             }
 
-            // 1) Deduplicate incoming remote + legacy notes for this book
-            val incomingNotesByUuid = LinkedHashMap<String, NoteSyncPayload>()
-            for (r in (remoteBundle?.notes.orEmpty() + legacyNotes)) {
-                val rUuid = r.syncUuid.ifBlank {
-                    NoteManager.deterministicLegacyUuid(r.bookTitle, r.charOffset, r.selectedText, r.noteText)
-                }
-                val rUpd = maxOf(r.updatedAt, r.timestamp)
-                val delKey = NoteManager.buildSyncKey(r.bookTitle, r.charOffset, r.selectedText, r.noteText)
-                val normalized = r.copy(
-                    syncKey = sk,
-                    syncUuid = rUuid,
-                    updatedAt = rUpd,
-                    isDeleted = r.isDeleted || (!r.isDeleted && r.syncUuid.isBlank() && delKey in deletedNoteKeys)
-                )
-                val prev = incomingNotesByUuid[rUuid]
-                if (prev == null || normalized.updatedAt > prev.updatedAt || (normalized.isDeleted && !prev.isDeleted && normalized.updatedAt >= prev.updatedAt)) {
-                    incomingNotesByUuid[rUuid] = normalized
-                }
-            }
-
-            // 2) Merge notes with local DB
-            val localNoteByUuid = HashMap<String, NoteEntity>(localNotes.size)
-            val localNoteByLegacyUuid = HashMap<String, NoteEntity>(localNotes.size)
-            val localNoteByIdentity = HashMap<String, NoteEntity>(localNotes.size)
-            for (ln in localNotes) {
-                localNoteByUuid[ln.syncUuid] = ln
-                localNoteByLegacyUuid[NoteManager.deterministicLegacyUuid(ln.bookTitle, ln.charOffset, ln.selectedText, ln.noteText)] = ln
-                localNoteByIdentity[NoteManager.buildContentIdentityKey(ln.bookTitle, ln.charOffset, ln.selectedText, ln.noteText)] = ln
-            }
-
-            val mergedNoteMap = LinkedHashMap<String, NoteSyncPayload>()
-            val consumedLocalNoteUuids = HashSet<String>()
-            var bookNeedsUpload = legacyNotes.isNotEmpty() || legacyBookmarks.isNotEmpty()
-
-            for ((rUuid, r) in incomingNotesByUuid) {
-                val rLegacyUuid = NoteManager.deterministicLegacyUuid(r.bookTitle, r.charOffset, r.selectedText, r.noteText)
-                val rIdentity = NoteManager.buildContentIdentityKey(r.bookTitle, r.charOffset, r.selectedText, r.noteText)
-                val matchedLocal = localNoteByUuid[rUuid]
-                    ?: localNoteByLegacyUuid[rUuid]
-                    ?: localNoteByUuid[rLegacyUuid]
-                    ?: localNoteByIdentity[rIdentity]
-
-                if (matchedLocal == null) {
-                    if (!r.isDeleted) {
-                        val resolvedBookId = resolveLocalSha1(r.bookId, r.bookTitle, sk)
-                        notesToUpsert.add(
-                            NoteEntity(
-                                bookId = resolvedBookId,
-                                bookTitle = r.bookTitle,
-                                selectedText = r.selectedText,
-                                noteText = r.noteText,
-                                charOffset = r.charOffset,
-                                timestamp = r.timestamp,
-                                locatorJson = r.locatorJson,
-                                color = r.color,
-                                syncUuid = rUuid,
-                                updatedAt = maxOf(r.updatedAt, r.timestamp),
-                                isDeleted = false,
-                                anchorSnippet = r.anchorSnippet
-                            )
-                        )
-                        downloadedCount++
-                        mergedNoteMap[rUuid] = r
-                    } else if (r.updatedAt >= tombstoneCutoff) {
-                        mergedNoteMap[rUuid] = r
-                    } else {
-                        bookNeedsUpload = true
-                    }
-                } else {
-                    consumedLocalNoteUuids.add(matchedLocal.syncUuid)
-                    val localUpd = maxOf(matchedLocal.updatedAt, matchedLocal.timestamp)
-                    val remoteUpd = maxOf(r.updatedAt, r.timestamp)
-                    val canonicalUuid = if (matchedLocal.syncUuid == rUuid) {
-                        rUuid
-                    } else if (r.syncUuid.isNotBlank() && (remoteUpd >= localUpd || matchedLocal.syncUuid.isBlank())) {
-                        r.syncUuid
-                    } else {
-                        matchedLocal.syncUuid
-                    }
-                    if (canonicalUuid != matchedLocal.syncUuid || canonicalUuid != rUuid) {
-                        bookNeedsUpload = true
-                    }
-
-                    val remoteWins = remoteUpd > localUpd ||
-                        (remoteUpd == localUpd && r.isDeleted && !matchedLocal.isDeleted)
-
-                    if (remoteWins) {
-                        if (!r.isDeleted || !matchedLocal.isDeleted || matchedLocal.syncUuid != canonicalUuid) {
-                            notesToUpsert.add(
-                                matchedLocal.copy(
-                                    selectedText = r.selectedText.ifBlank { matchedLocal.selectedText },
-                                    noteText = r.noteText,
-                                    charOffset = r.charOffset,
-                                    timestamp = r.timestamp,
-                                    locatorJson = r.locatorJson ?: matchedLocal.locatorJson,
-                                    color = r.color,
-                                    syncUuid = canonicalUuid,
-                                    updatedAt = remoteUpd,
-                                    isDeleted = r.isDeleted,
-                                    anchorSnippet = r.anchorSnippet.ifBlank { matchedLocal.anchorSnippet }
-                                )
-                            )
-                            if (!r.isDeleted && matchedLocal.isDeleted) downloadedCount++
-                        }
-                        if (!r.isDeleted || remoteUpd >= tombstoneCutoff) {
-                            mergedNoteMap[canonicalUuid] = r.copy(syncUuid = canonicalUuid, updatedAt = remoteUpd)
-                        }
-                    } else {
-                        if (matchedLocal.syncUuid != canonicalUuid) {
-                            notesToUpsert.add(matchedLocal.copy(syncUuid = canonicalUuid))
-                        }
-                        if (localUpd > remoteUpd || matchedLocal.isDeleted != r.isDeleted ||
-                            matchedLocal.noteText != r.noteText || matchedLocal.color != r.color ||
-                            r.syncUuid.isBlank()
-                        ) {
-                            bookNeedsUpload = true
-                        }
-                        if (!matchedLocal.isDeleted || localUpd >= tombstoneCutoff) {
-                            mergedNoteMap[canonicalUuid] = NoteSyncPayload(
-                                syncKey = sk,
-                                bookId = matchedLocal.bookId,
-                                bookTitle = matchedLocal.bookTitle,
-                                selectedText = matchedLocal.selectedText,
-                                noteText = matchedLocal.noteText,
-                                charOffset = matchedLocal.charOffset,
-                                timestamp = matchedLocal.timestamp,
-                                locatorJson = matchedLocal.locatorJson,
-                                color = matchedLocal.color,
-                                syncUuid = canonicalUuid,
-                                updatedAt = localUpd,
-                                isDeleted = matchedLocal.isDeleted,
-                                anchorSnippet = matchedLocal.anchorSnippet
-                            )
-                        }
-                    }
-                }
-            }
-
-            for (ln in localNotes) {
-                if (ln.syncUuid in consumedLocalNoteUuids) continue
-                val localUpd = maxOf(ln.updatedAt, ln.timestamp)
-                if (ln.isDeleted && localUpd < tombstoneCutoff) continue
-                bookNeedsUpload = true
-                uploadedCount++
-                mergedNoteMap[ln.syncUuid] = NoteSyncPayload(
-                    syncKey = sk,
-                    bookId = ln.bookId,
-                    bookTitle = ln.bookTitle,
-                    selectedText = ln.selectedText,
-                    noteText = ln.noteText,
-                    charOffset = ln.charOffset,
-                    timestamp = ln.timestamp,
-                    locatorJson = ln.locatorJson,
-                    color = ln.color,
-                    syncUuid = ln.syncUuid,
-                    updatedAt = localUpd,
-                    isDeleted = ln.isDeleted,
-                    anchorSnippet = ln.anchorSnippet
-                )
-            }
-
-            // 3) Deduplicate incoming remote + legacy bookmarks for this book
-            val incomingBmsByUuid = LinkedHashMap<String, BookmarkSyncPayload>()
-            for (r in (remoteBundle?.bookmarks.orEmpty() + legacyBookmarks)) {
-                val rUuid = r.syncUuid.ifBlank {
-                    BookmarkSyncManager.deterministicLegacyUuid(r.bookTitle, r.charOffset, r.snippet)
-                }
-                val rUpd = maxOf(r.updatedAt, r.timestamp)
-                val delKey = BookmarkSyncManager.buildSyncKey(r.bookTitle, r.charOffset, r.snippet)
-                val normalized = r.copy(
-                    syncKey = sk,
-                    syncUuid = rUuid,
-                    updatedAt = rUpd,
-                    isDeleted = r.isDeleted || (!r.isDeleted && r.syncUuid.isBlank() && delKey in deletedBookmarkKeys)
-                )
-                val prev = incomingBmsByUuid[rUuid]
-                if (prev == null || normalized.updatedAt > prev.updatedAt || (normalized.isDeleted && !prev.isDeleted && normalized.updatedAt >= prev.updatedAt)) {
-                    incomingBmsByUuid[rUuid] = normalized
-                }
-            }
-
-            val localBmByUuid = HashMap<String, BookmarkEntity>(localBookmarks.size)
-            val localBmByLegacyUuid = HashMap<String, BookmarkEntity>(localBookmarks.size)
-            val localBmByIdentity = HashMap<String, BookmarkEntity>(localBookmarks.size)
-            for (lb in localBookmarks) {
-                localBmByUuid[lb.syncUuid] = lb
-                localBmByLegacyUuid[BookmarkSyncManager.deterministicLegacyUuid(lb.bookTitle, lb.charOffset, lb.snippet)] = lb
-                localBmByIdentity[BookmarkSyncManager.buildSyncKey(lb.bookTitle, lb.charOffset, lb.snippet)] = lb
-            }
-
-            val mergedBmMap = LinkedHashMap<String, BookmarkSyncPayload>()
-            val consumedLocalBmUuids = HashSet<String>()
-
-            for ((rUuid, r) in incomingBmsByUuid) {
-                val rLegacyUuid = BookmarkSyncManager.deterministicLegacyUuid(r.bookTitle, r.charOffset, r.snippet)
-                val rIdentity = BookmarkSyncManager.buildSyncKey(r.bookTitle, r.charOffset, r.snippet)
-                val matchedLocal = localBmByUuid[rUuid]
-                    ?: localBmByLegacyUuid[rUuid]
-                    ?: localBmByUuid[rLegacyUuid]
-                    ?: localBmByIdentity[rIdentity]
-
-                if (matchedLocal == null) {
-                    if (!r.isDeleted) {
-                        val resolvedBookSha1 = resolveLocalSha1(r.bookSha1, r.bookTitle, sk)
-                        bookmarksToUpsert.add(
-                            BookmarkEntity(
-                                bookSha1 = resolvedBookSha1,
-                                bookTitle = r.bookTitle,
-                                charOffset = r.charOffset,
-                                pageIndex = r.pageIndex,
-                                snippet = r.snippet,
-                                timestamp = r.timestamp,
-                                syncUuid = rUuid,
-                                updatedAt = maxOf(r.updatedAt, r.timestamp),
-                                isDeleted = false,
-                                anchorSnippet = r.anchorSnippet
-                            )
-                        )
-                        downloadedCount++
-                        mergedBmMap[rUuid] = r
-                    } else if (r.updatedAt >= tombstoneCutoff) {
-                        mergedBmMap[rUuid] = r
-                    } else {
-                        bookNeedsUpload = true
-                    }
-                } else {
-                    consumedLocalBmUuids.add(matchedLocal.syncUuid)
-                    val localUpd = maxOf(matchedLocal.updatedAt, matchedLocal.timestamp)
-                    val remoteUpd = maxOf(r.updatedAt, r.timestamp)
-                    val canonicalUuid = if (matchedLocal.syncUuid == rUuid) {
-                        rUuid
-                    } else if (r.syncUuid.isNotBlank() && (remoteUpd >= localUpd || matchedLocal.syncUuid.isBlank())) {
-                        r.syncUuid
-                    } else {
-                        matchedLocal.syncUuid
-                    }
-                    if (canonicalUuid != matchedLocal.syncUuid || canonicalUuid != rUuid) {
-                        bookNeedsUpload = true
-                    }
-
-                    val remoteWins = remoteUpd > localUpd ||
-                        (remoteUpd == localUpd && r.isDeleted && !matchedLocal.isDeleted)
-
-                    if (remoteWins) {
-                        if (!r.isDeleted || !matchedLocal.isDeleted || matchedLocal.syncUuid != canonicalUuid) {
-                            bookmarksToUpsert.add(
-                                matchedLocal.copy(
-                                    charOffset = r.charOffset,
-                                    pageIndex = r.pageIndex,
-                                    snippet = r.snippet.ifBlank { matchedLocal.snippet },
-                                    timestamp = r.timestamp,
-                                    syncUuid = canonicalUuid,
-                                    updatedAt = remoteUpd,
-                                    isDeleted = r.isDeleted,
-                                    anchorSnippet = r.anchorSnippet.ifBlank { matchedLocal.anchorSnippet }
-                                )
-                            )
-                            if (!r.isDeleted && matchedLocal.isDeleted) downloadedCount++
-                        }
-                        if (!r.isDeleted || remoteUpd >= tombstoneCutoff) {
-                            mergedBmMap[canonicalUuid] = r.copy(syncUuid = canonicalUuid, updatedAt = remoteUpd)
-                        }
-                    } else {
-                        if (matchedLocal.syncUuid != canonicalUuid) {
-                            bookmarksToUpsert.add(matchedLocal.copy(syncUuid = canonicalUuid))
-                        }
-                        if (localUpd > remoteUpd || matchedLocal.isDeleted != r.isDeleted ||
-                            matchedLocal.snippet != r.snippet || r.syncUuid.isBlank()
-                        ) {
-                            bookNeedsUpload = true
-                        }
-                        if (!matchedLocal.isDeleted || localUpd >= tombstoneCutoff) {
-                            mergedBmMap[canonicalUuid] = BookmarkSyncPayload(
-                                syncKey = sk,
-                                bookSha1 = matchedLocal.bookSha1,
-                                bookTitle = matchedLocal.bookTitle,
-                                charOffset = matchedLocal.charOffset,
-                                pageIndex = matchedLocal.pageIndex,
-                                snippet = matchedLocal.snippet,
-                                timestamp = matchedLocal.timestamp,
-                                syncUuid = canonicalUuid,
-                                updatedAt = localUpd,
-                                isDeleted = matchedLocal.isDeleted,
-                                anchorSnippet = matchedLocal.anchorSnippet
-                            )
-                        }
-                    }
-                }
-            }
-
-            for (lb in localBookmarks) {
-                if (lb.syncUuid in consumedLocalBmUuids) continue
-                val localUpd = maxOf(lb.updatedAt, lb.timestamp)
-                if (lb.isDeleted && localUpd < tombstoneCutoff) continue
-                bookNeedsUpload = true
-                uploadedCount++
-                mergedBmMap[lb.syncUuid] = BookmarkSyncPayload(
-                    syncKey = sk,
-                    bookSha1 = lb.bookSha1,
-                    bookTitle = lb.bookTitle,
-                    charOffset = lb.charOffset,
-                    pageIndex = lb.pageIndex,
-                    snippet = lb.snippet,
-                    timestamp = lb.timestamp,
-                    syncUuid = lb.syncUuid,
-                    updatedAt = localUpd,
-                    isDeleted = lb.isDeleted,
-                    anchorSnippet = lb.anchorSnippet
-                )
-            }
+            val mergeResult = CloudBookMetaMergeHelper.mergeBookMeta(
+                syncKey = sk,
+                remoteBundle = remoteBundle,
+                localNotes = localNotes,
+                localBookmarks = localBookmarks,
+                legacyNotes = legacyNotes,
+                legacyBookmarks = legacyBookmarks,
+                deletedNoteKeys = deletedNoteKeys,
+                deletedBookmarkKeys = deletedBookmarkKeys,
+                tombstoneCutoff = tombstoneCutoff,
+                resolveLocalSha1 = ::resolveLocalSha1
+            )
+            notesToUpsert.addAll(mergeResult.notesToUpsert)
+            bookmarksToUpsert.addAll(mergeResult.bookmarksToUpsert)
+            downloadedCount += mergeResult.downloadedCount
+            uploadedCount += mergeResult.uploadedCount
 
             val remoteItemMod = parseRemoteTimestamp(remoteMetaByKey[sk]?.modified)
             val currentRemoteRev = maxOf(remoteItemMod, remoteBundle?.lastUpdated ?: 0L)
 
-            if (bookNeedsUpload || (remoteBundle == null && (mergedNoteMap.isNotEmpty() || mergedBmMap.isNotEmpty()))) {
+            if (mergeResult.bookNeedsUpload || (remoteBundle == null && (mergeResult.mergedNotes.isNotEmpty() || mergeResult.mergedBookmarks.isNotEmpty()))) {
                 if (backendUnreachable.get()) {
                     uploadFailed = true
                     continue
                 }
                 if (!ensuredMetaDir) {
-                    var dirOk = false
-                    for (attempt in 0..1) {
-                        currentCoroutineContext().ensureActive()
-                        if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                        if (!backend.hasNetworkConnection(context)) break
-                        val stepOk = try {
-                            kotlinx.coroutines.withTimeoutOrNull(META_STEP_TIMEOUT_MS) {
-                                backend.ensureDirectory(context, folder)
-                                backend.ensureDirectory(context, metaFolder)
-                                true
-                            } == true
-                        } catch (e: CancellationException) {
-                            currentCoroutineContext().ensureActive()
-                            if (SyncCancellationManager.isCancelled()) throw e
-                            false
-                        } catch (e: Exception) {
-                            Log.w(TAG, "[${backend.displayName}] ensureDirectory($metaFolder) failed: ${e.message}")
-                            if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(e)) break
-                            false
-                        }
-                        if (stepOk) {
-                            dirOk = true
-                            break
-                        }
-                        if (attempt == 0 && backend.hasNetworkConnection(context)) {
-                            kotlinx.coroutines.delay(500L)
-                        }
-                    }
+                    val dirOk = CloudBookMetaTransferHelper.ensureMetaDirectoryWithRetry(
+                        context = context,
+                        backend = backend,
+                        folder = folder,
+                        metaFolder = metaFolder
+                    )
                     if (!dirOk) {
                         backendUnreachable.set(true)
                         uploadFailed = true
@@ -863,44 +316,18 @@ internal object CloudBookMetaSyncHelper {
                     bookSha1 = sampleBookSha1,
                     bookTitle = sampleTitle,
                     lastUpdated = now,
-                    notes = mergedNoteMap.values.sortedBy { it.charOffset },
-                    bookmarks = mergedBmMap.values.sortedBy { it.charOffset }
+                    notes = mergeResult.mergedNotes.values.sortedBy { it.charOffset },
+                    bookmarks = mergeResult.mergedBookmarks.values.sortedBy { it.charOffset }
                 )
                 val metaJson = metaAdapter.toJson(bundle)
                 val remoteMetaPath = backend.normalizePath("$metaFolder/$sk.json")
-                var uploaded = false
-                var fatalUploadErr = false
-                for (attempt in 0..1) {
-                    currentCoroutineContext().ensureActive()
-                    if (SyncCancellationManager.isCancelled()) throw CancellationException("Синхронизация отменена")
-                    if (!backend.hasNetworkConnection(context)) {
-                        fatalUploadErr = true
-                        break
-                    }
-                    val stepOk = try {
-                        kotlinx.coroutines.withTimeoutOrNull(META_STEP_TIMEOUT_MS) {
-                            backend.uploadJson(context, remoteMetaPath, metaJson)
-                        } == true
-                    } catch (e: CancellationException) {
-                        currentCoroutineContext().ensureActive()
-                        if (SyncCancellationManager.isCancelled()) throw e
-                        false
-                    } catch (e: Exception) {
-                        Log.w(TAG, "[${backend.displayName}] Upload failed for Meta $sk: ${e.message}")
-                        if (CloudProfileSyncHelper.isFatalAuthOrHostFailure(e)) {
-                            fatalUploadErr = true
-                        }
-                        false
-                    }
-                    if (stepOk) {
-                        uploaded = true
-                        break
-                    }
-                    if (fatalUploadErr) break
-                    if (attempt == 0 && backend.hasNetworkConnection(context)) {
-                        kotlinx.coroutines.delay(500L)
-                    }
-                }
+                val (uploaded, fatalUploadErr) = CloudBookMetaTransferHelper.uploadMetaBundleWithRetry(
+                    context = context,
+                    backend = backend,
+                    remoteMetaPath = remoteMetaPath,
+                    metaKey = sk,
+                    metaJson = metaJson
+                )
                 if (uploaded) {
                     consecutiveMetaUploadFailures = 0
                     resultingRevisions[sk] = now
@@ -992,8 +419,8 @@ internal object CloudBookMetaSyncHelper {
         )
         for (pattern in patterns) {
             try {
-                val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
-                sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                val sdf = SimpleDateFormat(pattern, Locale.US)
+                sdf.timeZone = TimeZone.getTimeZone("UTC")
                 val parsed = sdf.parse(dateStr)
                 if (parsed != null) return parsed.time
             } catch (_: Exception) {
