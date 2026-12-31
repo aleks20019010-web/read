@@ -11,7 +11,9 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -43,7 +45,9 @@ class ReaderTtsMediaService : Service() {
     private var mediaSession: MediaSessionCompat? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var cachedCoverSha1: String = ""
+    @Volatile
     private var cachedCoverBitmap: Bitmap? = null
 
     override fun onCreate() {
@@ -116,14 +120,21 @@ class ReaderTtsMediaService : Service() {
     }
 
     private fun loadCoverIfNeeded(sha1: String) {
-        if (sha1.isBlank() || sha1 == cachedCoverSha1) return
+        if (sha1.isBlank()) {
+            cachedCoverSha1 = ""
+            cachedCoverBitmap = null
+            return
+        }
+        if (sha1 == cachedCoverSha1) return
         cachedCoverSha1 = sha1
+        cachedCoverBitmap = null
         serviceScope.launch {
             val coverPath = runCatching {
                 AppDatabase.getDatabase(applicationContext).bookDao().getBookBySha1(sha1)?.coverPath
             }.getOrNull()
             val bmp = loadSmallCover(coverPath)
-            if (bmp != null) {
+            mainHandler.post {
+                if (cachedCoverSha1 != sha1) return@post
                 cachedCoverBitmap = bmp
                 val current = latestState
                 if (current.isActive && current.bookSha1 == sha1) {
@@ -383,9 +394,12 @@ class ReaderTtsMediaService : Service() {
             activeController = controller
         }
 
-        fun unregisterController(controller: TtsMediaController) {
-            if (activeController === controller) {
+        fun unregisterController(controller: TtsMediaController): Boolean {
+            return if (activeController === controller) {
                 activeController = null
+                true
+            } else {
+                false
             }
         }
 

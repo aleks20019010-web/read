@@ -325,12 +325,18 @@ class ReaderTtsManager(
 
     fun nextSentence() {
         if (segments.isEmpty()) return
-        moveToSegment((_state.value.currentSegmentIndex + 1).coerceAtMost(segments.lastIndex), syncWhenIdle = false)
+        moveToSegment(
+            (_state.value.currentSegmentIndex + 1).coerceAtMost(segments.lastIndex),
+            syncWhenIdle = _state.value.isActive
+        )
     }
 
     fun previousSentence() {
         if (segments.isEmpty()) return
-        moveToSegment((_state.value.currentSegmentIndex - 1).coerceAtLeast(0), syncWhenIdle = false)
+        moveToSegment(
+            (_state.value.currentSegmentIndex - 1).coerceAtLeast(0),
+            syncWhenIdle = _state.value.isActive
+        )
     }
 
     fun cycleSpeed(): Float {
@@ -501,14 +507,16 @@ class ReaderTtsManager(
         engineController.shutdownAndClear()
         audioFocusController.unregisterBecomingNoisyReceiver()
         audioFocusController.abandonAudioFocus()
-        ReaderTtsMediaService.unregisterController(this)
+        val wasActiveController = ReaderTtsMediaService.unregisterController(this)
         _state.value = ReaderTtsState(
             speechRate = _state.value.speechRate,
             pitch = _state.value.pitch,
             voiceName = _state.value.voiceName,
             stopAtChapterEnd = _state.value.stopAtChapterEnd
         )
-        syncMediaNotification()
+        if (wasActiveController) {
+            syncMediaNotification()
+        }
     }
 
     private fun playAtIndex(index: Int) {

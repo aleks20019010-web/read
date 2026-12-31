@@ -100,15 +100,22 @@ internal class TtsEngineController(
     fun maybeEnqueueLookahead(activeIdx: Int, generation: Long) {
         if (isReleased() || generation != playbackGeneration) return
         val segments = getSegments()
-        val nextIdx = activeIdx + 1
-        if (nextIdx >= segments.size) return
-        if (highestQueuedSegmentIndex >= nextIdx) return
-        if (getState().stopAtChapterEnd &&
-            TtsNavigationMath.isChapterBoundaryCrossed(getChapterEndOffsets(), segments, activeIdx, nextIdx)
-        ) {
+        var nextIdx = activeIdx + 1
+        while (nextIdx < segments.size) {
+            if (highestQueuedSegmentIndex >= nextIdx) return
+            if (getState().stopAtChapterEnd &&
+                TtsNavigationMath.isChapterBoundaryCrossed(getChapterEndOffsets(), segments, activeIdx, nextIdx)
+            ) {
+                return
+            }
+            val nextSeg = segments.getOrNull(nextIdx) ?: return
+            if (resolveSpokenText(nextSeg).isBlank()) {
+                nextIdx++
+                continue
+            }
+            enqueueSegment(nextIdx, generation, TextToSpeech.QUEUE_ADD)
             return
         }
-        enqueueSegment(nextIdx, generation, TextToSpeech.QUEUE_ADD)
     }
 
     fun initTts() {
@@ -243,7 +250,12 @@ internal class TtsEngineController(
         mainHandler.post {
             if (isReleased() || gen != playbackGeneration) return@post
             val segments = getSegments()
-            val nextIdx = idx + 1
+            var nextIdx = idx + 1
+            while (nextIdx < segments.size) {
+                val candidate = segments.getOrNull(nextIdx) ?: break
+                if (resolveSpokenText(candidate).isNotBlank()) break
+                nextIdx++
+            }
             if (nextIdx < segments.size) {
                 val nextSeg = segments.getOrNull(nextIdx)
                 val crossedChapter = getState().stopAtChapterEnd &&
@@ -273,16 +285,21 @@ internal class TtsEngineController(
     }
 
     private fun handleUtteranceError(utteranceId: String?) {
+        var expectedGen: Long? = null
         if (utteranceId != null) {
             val entry = queuedUtteranceMap.remove(utteranceId)
-            if (entry != null && entry.first != playbackGeneration) return
-            if (entry == null && utteranceId.startsWith("tts_")) {
+            if (entry != null) {
+                if (entry.first != playbackGeneration) return
+                expectedGen = entry.first
+            } else if (utteranceId.startsWith("tts_")) {
                 val parsedGen = utteranceId.removePrefix("tts_").substringBefore('_').toLongOrNull()
                 if (parsedGen != null && parsedGen != playbackGeneration) return
+                expectedGen = parsedGen
             }
         }
         mainHandler.post {
             if (isReleased()) return@post
+            if (expectedGen != null && expectedGen != playbackGeneration) return@post
             invalidateQueue()
             onSynthesisError("Не удалось воспроизвести фрагмент")
         }
